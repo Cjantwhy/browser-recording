@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Recording Test Extension",
+  "version": "1.0.0",
+  "description": "Minimal MV3 extension used to verify the browser-recording skill.",
+  "action": { "default_title": "Recording Test", "default_popup": "popup.html" },
+  "background": { "service_worker": "sw.js" }
+}

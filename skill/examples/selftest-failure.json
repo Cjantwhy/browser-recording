@@ -1,0 +1,8 @@
+{
+  "title": "Error-path check: the selector never appears, so the run must stop OBS and close the browser",
+  "config": { "extension": "./test-extension" },
+  "steps": [
+    { "action": "goto", "url": "https://example.com", "label": "Open example.com" },
+    { "action": "click", "selector": "#does-not-exist", "timeout": 2000, "label": "Click a missing element" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "$schema": "../scripts/timeline.schema.json",
+  "title": "OS-level actions: browser UI that CDP cannot reach",
+  "config": { "extension": "./test-extension" },
+  "steps": [
+    { "action": "goto", "url": "https://example.com", "label": "Open example.com" },
+    { "action": "osKey", "keys": "cmd+d", "delay": 1000, "label": "Open the bookmark bubble (cmd+D)" },
+    { "action": "osKey", "keys": "esc", "delay": 1500, "label": "Close it (Esc)" },
+    { "action": "osClick", "x": 1167, "y": 93, "delay": 1000, "label": "Click the Extensions (puzzle) button — coordinates are for a 1280x720-pt window at 0,0" },
+    { "action": "osKey", "keys": "esc", "delay": 1500, "label": "Close the menu" },
+    { "action": "mark", "label": "Done", "delay": 1000 }
+  ]
+}

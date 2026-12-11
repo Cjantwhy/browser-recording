@@ -1,0 +1,12 @@
+{
+  "name": "browser-recording-skill",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "node scripts/run.mjs"
+  },
+  "dependencies": {
+    "obs-websocket-js": "^5.0.8",
+    "puppeteer-core": "^26.0.0"
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "$schema": "../../../.claude/skills/browser-recording/scripts/timeline.schema.json",
+  "title": "MarginPulse side panel demo (real Chrome, case 01-ecommerce-profit-calc-ext)",
+  "config": {
+    "extension": "../../upwork-ai-validation/cases/01-ecommerce-profit-calc-ext/src/extension",
+    "fakeCursor": true,
+    "cursorMoveMs": 600,
+    "typeDelay": 140,
+    "tailMs": 2000
+  },
+  "steps": [
+    {
+      "action": "goto",
+      "url": "http://localhost:8790/",
+      "at": 500,
+      "label": "Product #1: Travel Mug · $29.99"
+    },
+    {
+      "action": "openSidePanel",
+      "delay": 1200,
+      "label": "Open the MarginPulse side panel — it syncs price, BSR & size tier"
+    },
+    {
+      "action": "waitFor",
+      "target": "sidepanel",
+      "selector": "#input-buy-cost",
+      "delay": 0
+    },
+    {
+      "action": "panelType",
+      "selector": "#input-buy-cost",
+      "text": "14.00",
+      "clear": true,
+      "delay": 2500,
+      "label": "Buy Cost $14 → $7.01 net profit, 47.4% ROI: Good Deal"
+    },
+    {
+      "action": "waitFor",
+      "target": "sidepanel",
+      "selector": ".verdict-good",
+      "delay": 0
+    },
+    {
+      "action": "screenshot",
+      "target": "sidepanel",
+      "name": "mug-good",
+      "delay": 300
+    },
+    {
+      "action": "click",
+      "selector": "[data-product-id=\"riser\"]",
+      "delay": 3000,
+      "label": "Switch to the Monitor Riser ($38.50) — the panel follows the page"
+    },
+    {
+      "action": "panelType",
+      "selector": "#input-buy-cost",
+      "text": "21.00",
+      "clear": true,
+      "delay": 2000,
+      "label": "Buy Cost $21 → below the 30% target ROI: Marginal"
+    },
+    {
+      "action": "waitFor",
+      "target": "sidepanel",
+      "selector": ".verdict-marginal",
+      "delay": 0
+    },
+    {
+      "action": "screenshot",
+      "target": "sidepanel",
+      "name": "riser-marginal",
+      "delay": 300
+    },
+    {
+      "action": "click",
+      "selector": "[data-product-id=\"chair\"]",
+      "delay": 3000,
+      "label": "Camp Chair ($54.99): oversize, Large Bulky fees"
+    },
+    {
+      "action": "panelType",
+      "selector": "#input-buy-cost",
+      "text": "31.00",
+      "clear": true,
+      "delay": 2000,
+      "label": "Buy Cost $31 → fees wipe out the margin: Pass"
+    },
+    {
+      "action": "waitFor",
+      "target": "sidepanel",
+      "selector": ".verdict-pass",
+      "delay": 0
+    },
+    {
+      "action": "screenshot",
+      "target": "sidepanel",
+      "name": "chair-pass",
+      "delay": 300
+    },
+    {
+      "action": "panelClick",
+      "selector": "#copy-summary-btn",
+      "delay": 3000,
+      "label": "One click copies the deal snapshot"
+    },
+    {
+      "action": "mark",
+      "label": "End",
+      "delay": 2000
+    }
+  ]
+}

@@ -1,0 +1,531 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "browser-recording/timeline.schema.json",
+  "title": "browser-recording timeline",
+  "description": "A scripted browser session recorded by OBS. Times are milliseconds relative to the moment OBS reports the recording started.",
+  "type": "object",
+  "required": [
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string",
+      "description": "Free text, written to run.json."
+    },
+    "config": {
+      "$ref": "#/$defs/config"
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/step"
+      }
+    }
+  },
+  "$defs": {
+    "config": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-timeline settings. CLI flags override these; these override .env.",
+      "properties": {
+        "extension": {
+          "description": "Unpacked extension directory (or list), relative to this timeline file.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "fakeCursor": {
+          "type": "boolean",
+          "description": "Draw a visible pointer that moves to each CDP click. Default true."
+        },
+        "showSystemCursor": {
+          "type": "boolean",
+          "description": "Show the real macOS pointer in the recording. Default: true only if the timeline has osClick steps."
+        },
+        "windowSize": {
+          "type": "string",
+          "pattern": "^\\d+,\\d+$",
+          "description": "W,H in screen points."
+        },
+        "windowPosition": {
+          "type": "string",
+          "pattern": "^-?\\d+,-?\\d+$"
+        },
+        "defaultDelay": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Delay before a step that sets neither at nor delay. Default 500."
+        },
+        "leadMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Recorded idle time before step 1 when step 1 has no at/delay. Default 1000."
+        },
+        "tailMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Recorded idle time after the last step. Default 1500."
+        },
+        "cursorMoveMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Fake-cursor travel time. Default 450."
+        },
+        "typeDelay": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Per-character delay for type/popupType. Default 70."
+        },
+        "stepTimeout": {
+          "type": "integer",
+          "minimum": 100,
+          "description": "Per-step timeout. Default 30000."
+        }
+      }
+    },
+    "timing": {
+      "properties": {
+        "at": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Absolute start time (ms after recording start)."
+        },
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Wait this long after the previous step finished."
+        }
+      },
+      "not": {
+        "required": [
+          "at",
+          "delay"
+        ]
+      }
+    },
+    "common": {
+      "label": {
+        "type": "string",
+        "description": "Chapter name and subtitle text. Defaults to a description of the step."
+      },
+      "timeout": {
+        "type": "integer",
+        "minimum": 100
+      },
+      "at": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "delay": {
+        "type": "integer",
+        "minimum": 0
+      }
+    },
+    "target": {
+      "enum": [
+        "page",
+        "popup",
+        "sidepanel"
+      ],
+      "description": "Which page to act on. Default page."
+    },
+    "step": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/timing"
+        }
+      ],
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "ms"
+          ],
+          "properties": {
+            "action": {
+              "const": "wait"
+            },
+            "ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "url"
+          ],
+          "properties": {
+            "action": {
+              "const": "goto"
+            },
+            "url": {
+              "type": "string"
+            },
+            "waitUntil": {
+              "enum": [
+                "load",
+                "domcontentloaded",
+                "networkidle0",
+                "networkidle2"
+              ]
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "selector"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "click",
+                "popupClick",
+                "panelClick"
+              ]
+            },
+            "selector": {
+              "type": "string"
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "button": {
+              "enum": [
+                "left",
+                "right",
+                "middle"
+              ]
+            },
+            "double": {
+              "type": "boolean"
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "selector",
+            "text"
+          ],
+          "properties": {
+            "action": {
+              "enum": [
+                "type",
+                "popupType",
+                "panelType"
+              ]
+            },
+            "selector": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "clear": {
+              "type": "boolean",
+              "description": "Empty the field first."
+            },
+            "charDelay": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "pressEnter": {
+              "type": "boolean"
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "const": "scroll"
+            },
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "type": "integer",
+              "description": "Pixels to scroll by. Default 0."
+            },
+            "selector": {
+              "type": "string",
+              "description": "Scroll this element into view instead of by x/y."
+            },
+            "smooth": {
+              "type": "boolean",
+              "description": "Default true."
+            },
+            "duration": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Time allowed for smooth scrolling. Default 800."
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "const": "openPopup"
+            },
+            "extension": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Index into config.extension. Default 0."
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "const": "openSidePanel"
+            },
+            "extension": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Index into config.extension. Default 0."
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "x",
+            "y"
+          ],
+          "properties": {
+            "action": {
+              "const": "osClick"
+            },
+            "x": {
+              "type": "integer"
+            },
+            "y": {
+              "type": "integer",
+              "description": "Global screen points, origin top-left of main display."
+            },
+            "button": {
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "double": {
+              "type": "boolean"
+            },
+            "easing": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "cliclick -e easing for visible pointer travel. Default 30; 0 jumps."
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "keys"
+          ],
+          "properties": {
+            "action": {
+              "const": "osKey"
+            },
+            "keys": {
+              "description": "A combo like \"cmd+shift+t\", or a list of combos pressed in turn.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ]
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action"
+          ],
+          "properties": {
+            "action": {
+              "const": "screenshot"
+            },
+            "name": {
+              "type": "string"
+            },
+            "fullPage": {
+              "type": "boolean"
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "label"
+          ],
+          "properties": {
+            "action": {
+              "const": "mark"
+            },
+            "label": {
+              "type": "string"
+            },
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "selector"
+          ],
+          "properties": {
+            "action": {
+              "const": "waitFor"
+            },
+            "selector": {
+              "type": "string"
+            },
+            "hidden": {
+              "type": "boolean",
+              "description": "Wait for it to disappear instead."
+            },
+            "target": {
+              "$ref": "#/$defs/target"
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "action",
+            "expression"
+          ],
+          "properties": {
+            "action": {
+              "const": "extensionEval"
+            },
+            "expression": {
+              "type": "string",
+              "description": "JS evaluated in the extension service worker; may return a promise."
+            },
+            "extension": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "label": {},
+            "timeout": {},
+            "at": {},
+            "delay": {}
+          }
+        }
+      ]
+    }
+  }
+}

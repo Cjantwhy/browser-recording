@@ -1,0 +1,18 @@
+{
+  "$schema": "../scripts/timeline.schema.json",
+  "title": "Test extension demo",
+  "config": {
+    "extension": "./test-extension",
+    "fakeCursor": true
+  },
+  "steps": [
+    { "action": "goto", "url": "https://example.com", "label": "Open example.com", "at": 1000 },
+    { "action": "scroll", "y": 200, "delay": 800, "label": "Scroll the page" },
+    { "action": "openPopup", "delay": 1000, "label": "Open the extension popup" },
+    { "action": "screenshot", "target": "popup", "name": "popup-before", "delay": 300 },
+    { "action": "popupClick", "selector": "#btn", "delay": 1200, "label": "Click the popup button" },
+    { "action": "waitFor", "target": "popup", "selector": "body.done", "delay": 0 },
+    { "action": "screenshot", "target": "popup", "name": "popup-after", "delay": 300 },
+    { "action": "mark", "label": "Done", "delay": 1500 }
+  ]
+}
