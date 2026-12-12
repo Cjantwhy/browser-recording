@@ -10,6 +10,7 @@ import { loadEnv } from '../scripts/env.mjs';
 
 const chrome = loadEnv().CHROME_PATH;
 const skip = !chrome || !fs.existsSync(chrome) ? 'no Chrome for Testing (CHROME_PATH)' : false;
+if (skip && process.env.CI) throw new Error('CI must set CHROME_PATH: the rehearsal tests would be skipped');
 const run = (timeline, ...args) => {
   const out = args[0] === '--keep-out' ? args.splice(0, 2)[1] : fs.mkdtempSync(path.join(os.tmpdir(), 'br-test-'));
   const r = spawnSync('node', [path.join(SKILL, 'scripts/run.mjs'), timeline, '--out', out, ...args], { encoding: 'utf8', timeout: 90000 });
