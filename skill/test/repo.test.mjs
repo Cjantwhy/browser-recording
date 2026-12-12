@@ -72,3 +72,23 @@ test('agent-facing markdown: referenced repo paths exist, skill text stays withi
   assert.equal(fm[1], 'browser-recording');
   assert.ok(Buffer.byteLength(skill) <= SKILL_BUDGET, `SKILL.md is ${Buffer.byteLength(skill)} bytes > ${SKILL_BUDGET}`);
 });
+
+const README_BUDGET = 3500; // for people landing on GitHub; options, actions and fixes stay in --help, --reference and doctor
+test('README stays short and matches the code: flags, timeline examples, paths', () => {
+  const md = read(path.join(REPO, 'README.md'));
+  assert.ok(Buffer.byteLength(md) <= README_BUDGET, `README.md is ${Buffer.byteLength(md)} bytes > ${README_BUDGET}`);
+  for (const [, flag] of md.matchAll(/(?<![\w-])--([a-z][\w-]*)/g))
+    assert.ok(flag in OPTIONS, `README mentions --${flag}, which run.mjs does not accept`);
+  const blocks = [...md.matchAll(/```json\n([\s\S]*?)```/g)].map(m => JSON.parse(m[1]));
+  assert.ok(blocks.length >= 1, 'README shows a timeline');
+  for (const tl of blocks) {
+    assert.deepEqual(validateTimeline(tl), [], 'README timeline is valid');
+    assert.deepEqual(lintTimeline(tl).filter(f => f.level === 'error'), [], 'README timeline has no lint errors');
+  }
+  // Paths in prose and in code blocks; commands after `cd skill` resolve inside skill/.
+  for (const [, ref] of md.matchAll(/(?:^|[\s`(])((?:skill|eval|docs|scripts|examples)\/[\w./-]*\w)/gm)) {
+    assert.ok([REPO, SKILL].some(b => fs.existsSync(path.join(b, ref))), `README references missing path ${ref}`);
+  }
+  for (const f of ['AGENTS.md', '.github/workflows/test.yml', '.githooks/pre-commit'])
+    assert.ok(!md.includes(f) || fs.existsSync(path.join(REPO, f)), `README references missing ${f}`);
+});
