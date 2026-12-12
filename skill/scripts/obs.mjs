@@ -1,5 +1,8 @@
 // OBS control over obs-websocket v5.
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { OBSWebSocket, EventSubscription } from 'obs-websocket-js';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -10,11 +13,27 @@ export function isObsRunning() {
   return spawnSync('pgrep', ['-x', 'OBS']).status === 0;
 }
 
+export const OBS_CONFIG_DIR = path.join(os.homedir(), 'Library/Application Support/obs-studio');
+
+/** OBS keeps .sentinel/run_* while running and deletes it on a clean exit. After a crash or kill it stays, and
+ * OBS 33 then opens a "not closed normally / safe mode" prompt at start, ignoring --disable-shutdown-check;
+ * nobody can click that over SSH. Call only while OBS is not running. Returns the removed names. */
+export function clearStaleSentinels(dir = path.join(OBS_CONFIG_DIR, '.sentinel')) {
+  if (!fs.existsSync(dir)) return [];
+  const stale = fs.readdirSync(dir).filter(f => f.startsWith('run_'));
+  for (const f of stale) fs.rmSync(path.join(dir, f), { force: true });
+  return stale;
+}
+
+/** Start OBS (when it is not running) without its unclean-shutdown prompt. Returns the cleared sentinel names. */
 export function launchObs(env) {
+  if (isObsRunning()) return [];
+  const cleared = clearStaleSentinels();
   const args = ['-a', env.OBS_APP || '/Applications/OBS.app', '--args',
     '--profile', env.OBS_PROFILE, '--collection', env.OBS_COLLECTION, '--scene', env.OBS_SCENE,
     '--minimize-to-tray', '--disable-shutdown-check'];
   spawn('open', args, { stdio: 'ignore', detached: true }).unref();
+  return cleared;
 }
 
 /** Connect, launching OBS first if it is not running, and wait until OBS accepts requests. */
@@ -36,7 +55,7 @@ export async function connectObs(env, log, { timeoutMs = 60000 } = {}) {
   if (!(await tryConnect())) {
     if (!isObsRunning()) {
       log('OBS not running; launching it');
-      launchObs(env);
+      if (launchObs(env).length) log('OBS did not exit cleanly last time; cleared its crash marker so it starts without the safe-mode prompt');
       launched = true;
     } else {
       log('OBS is running but its websocket is not answering yet; waiting');
