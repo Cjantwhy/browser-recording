@@ -1,4 +1,4 @@
-// Minimal .env loader: KEY=VALUE lines, # comments. process.env wins over the file.
+// Minimal .env loader: KEY=VALUE lines, # comments. process.env wins over the file, and is used without one.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,6 +14,5 @@ export function loadEnv(file = path.join(SKILL_DIR, '.env')) {
       env[m[1]] = v;
     }
   }
-  for (const k of Object.keys(env)) if (process.env[k] !== undefined) env[k] = process.env[k];
-  return env;
+  return { ...env, ...process.env };
 }
