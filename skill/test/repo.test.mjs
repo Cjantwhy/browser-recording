@@ -96,3 +96,10 @@ test('README stays short and matches the code: flags, timeline examples, paths',
   for (const f of ['AGENTS.md', '.github/workflows/test.yml', '.githooks/pre-commit'])
     assert.ok(!md.includes(f) || fs.existsSync(path.join(REPO, f)), `README references missing ${f}`);
 });
+
+test('headed runs put a static window behind the browser (else the translucent tab strip flickers with whatever is behind)', () => {
+  const src = read(path.join(SKILL, 'scripts/run.mjs'));
+  const launch = src.indexOf('page = (await browser.pages())[0]');
+  assert.ok(src.indexOf('if (!headless) await addBackdropWindow(page);', launch) > launch, 'backdrop added right after the main page');
+  assert.match(src, /Target\.createTarget', \{ url: 'about:blank', newWindow: true, background: true \}/);
+});

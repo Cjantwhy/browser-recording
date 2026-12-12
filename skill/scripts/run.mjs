@@ -239,6 +239,19 @@ async function attachExtensions() {
 let page = null, popup = null, sidepanel = null;
 const shotsDir = path.join(runDir, 'screenshots');
 
+// In the OBS capture macOS draws the tab strip translucent, so whatever sits behind the browser (other apps,
+// live widgets, a terminal) shows through it blurred and flickers. A plain window of the browser's own, right
+// behind the main one, gives the blur something that never changes.
+async function addBackdropWindow(main) {
+  const s = await main.createCDPSession();
+  const { bounds } = await s.send('Browser.getWindowForTarget');
+  const { targetId } = await s.send('Target.createTarget', { url: 'about:blank', newWindow: true, background: true });
+  const back = await s.send('Browser.getWindowForTarget', { targetId });
+  const { left, top, width, height } = bounds;
+  await s.send('Browser.setWindowBounds', { windowId: back.windowId, bounds: { left, top, width, height } });
+  await s.detach();
+}
+
 // A side panel opened by the extension itself (e.g. a popup button calling chrome.sidePanel.open()).
 function sidePanelTarget() {
   for (const ext of extensions) {
@@ -469,6 +482,7 @@ async function main() {
   });
   log(`browser ${await browser.version()} launched`);
   page = (await browser.pages())[0] ?? await browser.newPage();
+  if (!headless) await addBackdropWindow(page);
   if (cfg.fakeCursor) await enableCursor(page);
   if (extensionPaths.length) await attachExtensions();
   await page.bringToFront();
