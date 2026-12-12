@@ -1,0 +1,2 @@
+{ "config": { "extension": "../../examples/test-extension" },
+  "steps": [ { "action": "openPopup" }, { "action": "goto", "url": "about:blank" }, { "action": "popupClick", "selector": "#btn" } ] }

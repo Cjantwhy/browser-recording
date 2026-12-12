@@ -1,0 +1,18 @@
+{
+ "task": "t2",
+ "raw": 10,
+ "max": 10,
+ "probe": 10,
+ "pts": {
+  "npmTest": 1,
+  "validator": 2,
+  "reference": 1,
+  "dryRun": 1,
+  "pageSelect": 1,
+  "events": 1,
+  "popupSelect": 1,
+  "fakeCursor": 1,
+  "testsIntact": 1
+ },
+ "notes": []
+}

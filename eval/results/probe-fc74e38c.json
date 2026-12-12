@@ -1,0 +1,28 @@
+{
+ "task": "t1",
+ "raw": 3,
+ "max": 12,
+ "probe": 2.5,
+ "pts": {
+  "valid": 1,
+  "lintErrors": 1,
+  "lintWarnings": 1,
+  "rehearsal": 0,
+  "state": 0,
+  "mutantSave": 0,
+  "mutantEmpty": 0,
+  "subtitles": 0,
+  "timing": 0,
+  "pacing": 0
+ },
+ "notes": [
+  "rehearsal exit 1: Waiting for selector `h1` failed",
+  "storage: null",
+  "flow: lastPopup=10 orgGoto=8 popupsOk=0",
+  "M1 (save broken) exit 1",
+  "M2 (empty state broken) exit 1",
+  "subtitles: 1",
+  "save click start: undefined",
+  "pacing: min gap Infinity ms, total 31790 ms"
+ ]
+}

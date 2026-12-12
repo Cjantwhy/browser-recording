@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Browser-recording docs audit</title>
+<meta name="claude:search" content="A visual report on replacing a browser-recording tool's 18 KB of agent instructions with lint rules, an environment doctor, a recording verifier and tests. Bars show where each section of the old document went, terminal samples show the checks that replaced it, and a dot plot compares agent scores with full, short and no skill text. A before-and-after explainer and ablation scorecard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1416);--ink:light-dark(#14161a,#e6ecec);--mute:light-dark(#5b6168,#9aa6a8);
+--rule:light-dark(#dde1e4,#25313a);--soft:light-dark(#f3f5f6,#152024);
+--teal:light-dark(#0b5d63,#4fb3b9);--tealbg:light-dark(#e3f0f0,#12343a);
+--grey:light-dark(#b9c0c6,#4a575f);--term:light-dark(#14161a,#081013);--termink:#d9e4e4;--ok:#7fd1a2;--err:#ff8a7a;--warn:#f0c674}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,64px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));border-top:1px solid var(--rule)}
+.band:first-of-type{border-top:0}
+.in{max-width:1240px;margin:0 auto}
+h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.05;margin:0 0 14px}
+h1{font-size:clamp(32px,4.6vw,52px);max-width:22ch}
+h2{font-size:clamp(26px,3vw,36px);max-width:30ch}
+p{margin:0 0 12px;max-width:68ch}
+.lede{font-size:17px;color:var(--mute)}
+code{font:14px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere}
+pre,.scroll{overflow-x:auto}
+small,.note{font-size:13px;color:var(--mute)}
+nav{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;margin:18px 0 0}
+nav a{color:var(--teal);text-decoration:none;flex:none}nav a:hover{text-decoration:underline}
+html{scroll-padding-top:24px}
+
+/* hero */
+.figs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid var(--ink);margin-top:26px}
+.figs div{padding:12px 14px 4px 0;border-right:1px solid var(--rule);margin-right:14px}
+.figs div:last-child{border:0}
+.figs b{display:block;font:600 clamp(24px,3vw,34px)/1.1 Inter,sans-serif}
+.figs b.t{color:var(--teal)}
+.figs span{font-size:13px;color:var(--mute)}
+@media(max-width:700px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.figs div:nth-child(2){border:0}}
+.hero{margin-top:30px}
+.hrow{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;margin:10px 0}
+.hrow>span{font-size:14px;font-weight:600}
+.stackbar{display:flex;gap:2px;height:64px}
+.stackbar i{display:block;height:100%;border-radius:2px;position:relative;cursor:default}
+.stackbar i:first-child{border-radius:4px 2px 2px 4px}.stackbar i:last-child{border-radius:2px 4px 4px 2px}
+.stackbar i em{position:absolute;left:6px;top:6px;font:500 12px/1.2 Inter,sans-serif;font-style:normal;color:#fff;white-space:nowrap;pointer-events:none}
+.stackbar i.del{background:var(--grey)}.stackbar i.del em{color:var(--ink)}
+.stackbar i.code{background:var(--teal)}
+.stackbar i.keep{background:var(--ink)}.stackbar i.keep em{color:var(--bg)}
+.small .stackbar{height:64px}
+.key{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin:8px 0 0 calc(7.5em + 12px)}
+.key i{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+@media(max-width:600px){.hrow{grid-template-columns:1fr}.key{margin-left:0}.stackbar i em{display:none}}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;padding:6px 9px;border-radius:4px;max-width:280px;opacity:0;transition:opacity .1s;z-index:9}
+@media(prefers-reduced-motion:reduce){#tip{transition:none}}
+
+/* where it went */
+.flow{margin-top:22px}
+.fr{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start;padding:14px 0;border-top:1px solid var(--rule)}
+.fr h3{font:600 15px/1.3 Inter,sans-serif;margin:0}
+.fr h3 small{display:block;font-weight:400;margin-top:2px}
+.fr .bar{height:14px;border-radius:0 4px 4px 0;margin-top:4px}
+.fr .bar.del{background:var(--grey)}.fr .bar.code{background:var(--teal)}.fr .bar.keep{background:var(--ink)}
+.fr .bytes{font-size:13px;color:var(--mute);margin-top:4px}
+.to{display:flex;flex-direction:column;gap:6px;font-size:14px}
+.to div{display:flex;gap:8px;align-items:baseline}
+.to div::before{content:"→";color:var(--teal);font-weight:700;flex:none}
+.to div.x::before{content:"×";color:var(--mute)}
+@media(max-width:760px){.fr{grid-template-columns:1fr;gap:6px}}
+
+/* examples */
+.ex{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px;margin-top:22px}
+@media(max-width:980px){.ex{grid-template-columns:1fr}}
+.ex article{display:flex;flex-direction:column;gap:10px}
+.ex h3{font:600 16px/1.3 Inter,sans-serif;margin:0}
+.before{background:var(--soft);padding:12px 14px;border-radius:4px;font-size:14px;line-height:1.5}
+.before b{display:block;font-size:12px;color:var(--mute);font-weight:600;margin-bottom:4px}
+.arrow{font-size:13px;color:var(--teal);font-weight:600}
+pre.term{background:var(--term);color:var(--termink);margin:0;padding:12px 14px;border-radius:4px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+.term .o{color:var(--ok)}.term .e{color:var(--err)}.term .w{color:var(--warn)}.term .d{color:#8a9a9c}
+
+/* code inventory */
+.inv{margin-top:20px}
+.ir{display:grid;grid-template-columns:minmax(0,11em) minmax(0,1fr) minmax(0,20em);gap:14px;align-items:center;padding:7px 0;border-top:1px solid var(--rule);font-size:14px}
+.ir code{font-size:13px}
+.ir .track{display:flex;align-items:center;gap:8px}
+.ir .track i{display:block;height:12px;background:var(--teal);border-radius:0 4px 4px 0}
+.ir .track span{font-size:13px;color:var(--mute);flex:none}
+.ir .what{color:var(--mute)}
+@media(max-width:760px){.ir{grid-template-columns:1fr;gap:2px}}
+
+/* eval */
+.evgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:36px;margin-top:18px}
+@media(max-width:900px){.evgrid{grid-template-columns:1fr}}
+#dots{width:100%;height:300px;display:block}
+#dots text{font:13px Inter,sans-serif;fill:var(--mute)}
+#dots .lab{fill:var(--ink);font-weight:600}
+.side h3{font:600 15px/1.3 Inter,sans-serif;margin:0 0 10px}
+.mr{margin:0 0 14px;font-size:14px}
+.mr .t{display:flex;justify-content:space-between;gap:8px}
+.mr .t b{font-weight:600}
+.mr .tr{height:10px;background:var(--soft);border-radius:2px;margin-top:4px}
+.mr .tr i{display:block;height:100%;background:var(--teal);border-radius:0 4px 4px 0}
+.mr .tr i.z{background:var(--err)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:6px}
+th,td{text-align:left;padding:7px 10px 7px 0;border-bottom:1px solid var(--rule)}
+th{font-weight:600;font-size:13px;color:var(--mute)}
+td.n{font-variant-numeric:tabular-nums}
+details{margin-top:14px;font-size:14px}
+summary{cursor:pointer;color:var(--teal);min-height:44px;display:flex;align-items:center}
+summary:focus-visible,nav a:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+/* gate */
+.gate{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start;margin-top:16px}
+@media(max-width:860px){.gate{grid-template-columns:1fr}}
+.steps{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0 16px;font-size:14px}
+.steps span{padding:6px 10px;border:1px solid var(--rule);border-radius:4px;background:var(--soft)}
+.steps span.hot{border-color:var(--teal);background:var(--tealbg);font-weight:600}
+.steps b{color:var(--teal)}
+ul{margin:0 0 12px;padding-left:1.2em;max-width:68ch}li{margin:4px 0}
+@media(max-width:600px){table{font-size:13px}}
+</style>
+</head>
+<body>
+
+<section class="band"><div class="in">
+<h1>18 KB of agent instructions became 1.3 KB of pointers and about 700 lines of checks</h1>
+<p class="lede">Most of the old skill doc either repeated what the code already says or described rules a program can enforce. Those parts are now code. In a blinded test, agents given no skill text did as well as agents given all of it.</p>
+
+<div class="hero">
+  <div class="hrow"><span>Before<br><small>18,374 B</small></span><div class="stackbar" id="before"></div></div>
+  <div class="hrow small"><span>After<br><small>1,287 B</small></span><div class="stackbar" id="after"></div></div>
+  <div class="key"><span><i style="background:var(--grey)"></i>Deleted: repeated the code</span><span><i style="background:var(--teal)"></i>Turned into code or checks</span><span><i style="background:var(--ink)"></i>Kept as text</span></div>
+</div>
+
+<div class="figs">
+  <div><b>−93%</b><span>agent-facing text</span></div>
+  <div><b class="t">13</b><span>lint rules on every timeline</span></div>
+  <div><b class="t">17</b><span>environment checks in the doctor</span></div>
+  <div><b>27 = 27</b><span>median score, no skill text vs short text (full text 27.2)</span></div>
+</div>
+<nav class="scroll"><a href="#where">Where each section went</a><a href="#examples">Prose vs checks</a><a href="#code">New code</a><a href="#eval">Eval</a><a href="#gate">Failure turned into a check</a><a href="#caveats">Caveats</a></nav>
+</div></section>
+
+<section class="band" id="where"><div class="in">
+<h2>Every section of the old doc now lives in code, or is gone</h2>
+<p>Bar length is the section's size in the original <code>skill/SKILL.md</code> plus the MarginPulse README. On the right is what replaced it.</p>
+<div class="flow" id="flow"></div>
+</div></section>
+
+<section class="band" id="examples"><div class="in">
+<h2>A rule an agent can skip is now an error it can't miss</h2>
+<p>Three of the old instructions, and what an agent sees now instead. The outputs are real runs on this machine.</p>
+<div class="ex">
+<article>
+  <h3>Popup closes when it loses focus</h3>
+  <div class="before"><b>Before: a sentence in “Writing a good timeline”</b>“The popup closes as soon as it loses focus: any osClick outside it, osKey that focuses another UI, or goto closes it. Run openPopup again afterwards.”</div>
+  <div class="arrow">Now: lint runs before anything launches</div>
+<pre class="term"><span class="d">$ node scripts/run.mjs bad.json --dry-run</span>
+<span class="e">error</span> steps[2] [popup-closed]: popupClick
+  acts in the popup, but step 2 (goto)
+  closed it: the popup closes when it
+  loses focus. Add an openPopup step
+  before this one
+<span class="w">warning</span> [no-verification]: no waitFor
+  step: add one after key actions so a
+  broken demo fails instead of recording
+  silently
+timeline has errors; nothing was launched</pre>
+</article>
+<article>
+  <h3>Setup and macOS permissions</h3>
+  <div class="before"><b>Before: 4.3 KB of setup steps plus a 3.2 KB troubleshooting table</b>“Screen &amp; System Audio Recording → OBS on. Without it the recording is black… Desktop &amp; Dock → Automatically hide the Dock…”</div>
+  <div class="arrow">Now: one read-only command that prints a fix per failure</div>
+<pre class="term"><span class="d">$ node scripts/doctor.mjs</span>
+<span class="o">ok</span>    Chrome for Testing: mac_arm-158…
+<span class="o">ok</span>    cliclick
+<span class="o">ok</span>    Accessibility for this terminal
+<span class="o">ok</span>    OBS recording format: hybrid_mp4
+<span class="o">ok</span>    OBS scene "chrome" captures Chrome
+      for Testing
+<span class="o">ok</span>    OBS screen capture permission:
+      granted
+<span class="o">ok</span>    Dock auto-hide
+<span class="o">ok</span>    WINDOW_SIZE fits the display
+<span class="d">…17 checks in all</span></pre>
+</article>
+<article>
+  <h3>Check the video afterwards</h3>
+  <div class="before"><b>Before: “Verify a recording”, two commands to run by hand</b>“ffprobe … -show_chapters … ; ffmpeg -ss 6 … -frames:v 1 /tmp/frame.png, then look at the frame”</div>
+  <div class="arrow">Now: runs after every recording; a failure exits 1</div>
+<pre class="term"><span class="d">verify run-20261207-212207</span>
+<span class="o">ok</span>  run status        ok
+<span class="o">ok</span>  video stream      h264 1920x1080
+<span class="o">ok</span>  duration          10.5s, timeline 10.5s
+<span class="o">ok</span>  chapters          10 in file, 8 steps
+<span class="o">ok</span>  frame at 5.2s     100% non-black
+<span class="o">ok</span>  frame at 6.6s     100% non-black
+<span class="d">all 5 earlier recordings pass</span></pre>
+</article>
+</div>
+</div></section>
+
+<section class="band" id="code"><div class="in">
+<h2>What replaced the prose: small modules, each with a test</h2>
+<p>Lines of code per file. The schema is the single source for validation, <code>--reference</code> and editor checking, so they can no longer drift apart as the old hand-written validator had.</p>
+<div class="inv" id="inv"></div>
+<p class="note" style="margin-top:12px">22 tests run in <code>npm test</code> and in the versioned pre-commit hook, which stands in for CI because the repo has no remote. Each rule was broken once on purpose to confirm a test catches it.</p>
+</div></section>
+
+<section class="band" id="eval"><div class="in">
+<h2>More text didn't buy a better score</h2>
+<p>Two real tasks: write a demo timeline for an unseen extension, and add a <code>select</code> action to the tool. Three fresh, isolated runs per condition, Sonnet 5.5 doing the work. Each run was scored out of 30 by automated probes plus a Gemini judge that saw only anonymized diffs. The rule, set before running: keep extra text only if its median beats no text by at least 2 points.</p>
+<div class="evgrid">
+  <div>
+    <svg id="dots" role="img" aria-label="Dot plot of scores out of 30 for nine runs in three conditions"></svg>
+    <p class="note">Each dot is one run (both tasks added). Tick = median. Dashed line = the bar extra text had to clear: C's median + 2 = 29.</p>
+  </div>
+  <div class="side">
+    <h3>What the agents actually did</h3>
+    <div id="did"></div>
+  </div>
+</div>
+<details><summary>Table view of all nine runs</summary>
+<div class="scroll"><table>
+<thead><tr><th>Condition</th><th>Run</th><th>Timeline task (/15)</th><th>Code task (/15)</th><th>Total (/30)</th></tr></thead>
+<tbody id="rows"></tbody>
+</table></div>
+</details>
+<p style="margin-top:16px"><b>Where text hurt:</b> A's lost points went on an ignored pacing warning and a fifth subtitle when the task asked for four, both rules stated in its 19 KB. All three A runs also edited SKILL.md to document the new action; no other run touched docs. <b>Where it helped:</b> nowhere measurable. Cost per run was about the same ($1.02 A, $1.11 B, $1.03 C).</p>
+</div></section>
+
+<section class="band" id="gate"><div class="in">
+<h2>The one failure that kept coming back is now blocked in code</h2>
+<div class="gate">
+<div>
+<p>No agent in any condition rehearsed its timeline before handing it in, though condition B's text told them to. One B run waited for an <code>&lt;h1&gt;</code> that example.com doesn't have, so its timeline fails every time. It scored 15.5, the low dot on the chart.</p>
+<p>Rather than more prose, recording now refuses a timeline that hasn't passed a rehearsal since it or its extension last changed.</p>
+</div>
+<div>
+<div class="steps"><span>Edit timeline</span><b>→</b><span class="hot">--rehearse</span><b>→</b><span>fingerprint saved</span><b>→</b><span>record</span></div>
+<pre class="term"><span class="d">$ node scripts/run.mjs t.json</span>
+<span class="e">cannot start:</span>
+  this timeline (or its extension) has
+  not passed a rehearsal since it last
+  changed: run it with --rehearse first
+  (or pass --skip-rehearsal-check)</pre>
+<p class="note" style="margin-top:8px">The check hashes the timeline file and every extension file. A rehearsal runs headless with no OBS where it can.</p>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="caveats"><div class="in">
+<h2>Caveats</h2>
+<ul>
+<li>Three runs per condition is small; B's median hides one 15.5 run. The result held under a second judge pass and on automated probes alone (C 20, A 19.2, B 19).</li>
+<li>Only Sonnet did the work. Gemini judged because Codex had hit its usage limit; the plan named Codex.</li>
+<li>The user-level CLAUDE.md loaded in every run, the same in each condition.</li>
+<li>The skill's frontmatter stays: it's how agents in other projects find the skill, and this eval only ran inside the repo.</li>
+</ul>
+<p class="note">Full numbers: <code>eval/RESULTS.md</code>; plan written before running: <code>eval/PROTOCOL.md</code>.</p>
+</div></section>
+
+<div id="tip" role="tooltip"></div>
+
+<script>
+{
+const KB=n=>n.toLocaleString('en-US')+' B';
+const secs=[
+ {n:'Frontmatter',b:634,f:'keep',to:['Kept: it is how agents find the skill']},
+ {n:'Intro and install links',b:1615,f:'code',to:['Architecture notes deleted (the code says it)','Skill symlinks → doctor check','agy sandbox warning → OBS connect error message']},
+ {n:'Run it',b:2099,f:'code',to:['Options, output files, exit codes → --help','Run order deleted (restated run.mjs)']},
+ {n:'Timeline JSON',b:3786,f:'code',to:['Action table, keys, timing, config → --reference, generated from the schema','Notes per action → schema descriptions','validate.mjs now reads the schema instead of copying it']},
+ {n:'Writing a good timeline',b:1473,f:'code',to:['8 tips → lint rules: popup-closed, panel-not-open, sidepanel-no-gesture, fast-pacing, labelled-bookkeeping, at-backwards, menubar-zone, no-verification','Points conversion → schema description']},
+ {n:'Environment setup',b:4303,f:'code',to:['Permissions, OBS config, Dock and menu bar → doctor.mjs, 17 checks with fixes','Install steps already lived in setup.sh']},
+ {n:'Troubleshooting',b:3200,f:'code',to:['Symptoms → clearer error messages in obs.mjs and run.mjs','“Don’t call GetInputProperties…” → test that bans it','Verify a recording → verify-run.mjs, runs after each recording']},
+ {n:'Files',b:714,f:'del',to:['Deleted: a directory listing'],x:1},
+ {n:'MarginPulse README',b:551,f:'code',to:['Replaced by marginpulse/record.sh, which serves the page and runs the demo']},
+];
+const after=[{n:'SKILL.md: frontmatter + one pointer line',b:823,f:'keep'},{n:'AGENTS.md: where the tool is, run npm test',b:453,f:'keep'},{n:'CLAUDE.md: @AGENTS.md',b:11,f:'keep'}];
+const total=secs.reduce((s,x)=>s+x.b,0);
+const tip=document.getElementById('tip');
+const show=(e,t)=>{tip.textContent=t;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+12,innerWidth-290)+'px';tip.style.top=(e.clientY+14)+'px'};
+const hide=()=>tip.style.opacity=0;
+const bar=(el,arr)=>{el.innerHTML=arr.map(s=>`<i class="${s.f}" style="width:${s.b/total*100}%" data-t="${s.n}: ${KB(s.b)}"><em>${s.b/total>.12?s.n:''}</em></i>`).join('')};
+bar(document.getElementById('before'),secs);
+bar(document.getElementById('after'),after);
+document.querySelectorAll('.stackbar i').forEach(i=>{i.addEventListener('mousemove',e=>show(e,i.dataset.t));i.addEventListener('mouseleave',hide)});
+const max=Math.max(...secs.map(s=>s.b));
+document.getElementById('flow').innerHTML=secs.map(s=>`<div class="fr"><h3>${s.n}<small>${s.f==='keep'?'kept':s.f==='del'?'deleted':'moved into code'}</small></h3><div><div class="bar ${s.f}" style="width:${s.b/max*100}%"></div><div class="bytes">${KB(s.b)}</div></div><div class="to">${s.to.map(t=>`<div class="${s.x?'x':''}">${t}</div>`).join('')}</div></div>`).join('');
+
+const inv=[
+ ['doctor.mjs',127,'17 environment checks, each with its fix'],
+ ['lint.mjs',73,'13 timeline rules (8 errors, 5 warnings)'],
+ ['validate.mjs',66,'rewritten to read the schema'],
+ ['verify-run.mjs',52,'checks length, chapters, black frames'],
+ ['cli.mjs',40,'--help text and option list'],
+ ['reference.mjs',37,'--reference, generated from the schema'],
+ ['run.mjs',55,'net new lines: --rehearse, gate, lint, verify'],
+ ['test/ (6 files)',229,'22 tests'],
+ ['record.sh',12,'replaces the MarginPulse README'],
+ ['pre-commit',5,'runs npm test before each commit'],
+];
+const im=Math.max(...inv.map(r=>r[1]));
+document.getElementById('inv').innerHTML=inv.map(r=>`<div class="ir"><code>${r[0]}</code><div class="track"><i style="width:${r[1]/im*100}%"></i><span>${r[1]}</span></div><div class="what">${r[2]}</div></div>`).join('');
+
+const runs={A:[[14,14],[12.2,15],[12.2,14]],B:[[15,12],[14,14],[2.5,13]],C:[[14,14],[13,14],[13,13]]};
+const names={A:'A · full skill text, 19.0 KB',B:'B · judgment only, 1.8 KB',C:'C · no skill text'};
+const med={A:27.2,B:27,C:27};
+document.getElementById('rows').innerHTML=Object.entries(runs).flatMap(([c,rs])=>rs.map((r,i)=>`<tr><td>${c}</td><td class="n">${i+1}</td><td class="n">${r[0]}</td><td class="n">${r[1]}</td><td class="n">${+(r[0]+r[1]).toFixed(1)}</td></tr>`)).join('');
+
+const svg=document.getElementById('dots');
+const NS='http://www.w3.org/2000/svg';
+const draw=()=>{
+ const W=svg.clientWidth,H=300,L=16,R=16,T=10,B=34;
+ const x=v=>L+(v-10)/20*(W-L-R);
+ const rowY=i=>T+30+i*80;
+ let s='';
+ for(let v=10;v<=30;v+=5){s+=`<line x1="${x(v)}" x2="${x(v)}" y1="${T}" y2="${H-B}" stroke="var(--rule)" stroke-width="1"/><text x="${x(v)}" y="${H-B+20}" text-anchor="middle">${v}</text>`}
+ s+=`<line x1="${x(29)}" x2="${x(29)}" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${x(29)-6}" y="${H-B-6}" text-anchor="end">bar to clear: 29</text>`;
+ Object.keys(runs).forEach((c,i)=>{
+  const y=rowY(i);
+  s+=`<text class="lab" x="${L}" y="${y-18}">${names[c]}<tspan font-weight="400" fill="var(--mute)">  ·  median ${med[c]}</tspan></text>`;
+  s+=`<line x1="${x(med[c])}" x2="${x(med[c])}" y1="${y-12}" y2="${y+12}" stroke="var(--ink)" stroke-width="2"/>`;
+  const seen={};
+  runs[c].forEach((r,j)=>{const v=+(r[0]+r[1]).toFixed(1);const k=Math.round(v);const off=(seen[k]=(seen[k]||0)+1)-1;
+   s+=`<circle cx="${x(v)}" cy="${y+off*0}" r="6.5" fill="var(--teal)" fill-opacity=".85" stroke="var(--bg)" stroke-width="2" data-t="${c} run ${j+1}: ${v} / 30 (timeline ${r[0]}, code ${r[1]})"><title>${c} run ${j+1}: ${v}</title></circle>`});
+ });
+ svg.innerHTML=s;
+ svg.querySelectorAll('circle').forEach(d=>{d.addEventListener('mousemove',e=>show(e,d.dataset.t));d.addEventListener('mouseleave',hide)});
+};
+const ro=new ResizeObserver(draw);ro.observe(svg);
+
+const did=[
+ ['Opened the timeline schema',17,18],
+ ['Skill text actually reached context (A and B)',9,12],
+ ['C runs that found the tool via --help (timeline task)',3,3],
+ ['Rehearsed the timeline before finishing',0,9],
+ ['Touched files outside their own copy',0,18],
+];
+document.getElementById('did').innerHTML=did.map(([t,a,b])=>`<div class="mr"><div class="t"><span>${t}</span><b>${a}/${b}</b></div><div class="tr"><i class="${a===0?'z':''}" style="width:${Math.max(a/b*100,a===0?1.5:0)}%"></i></div></div>`).join('');
+}
+</script>
+</body>
+</html>

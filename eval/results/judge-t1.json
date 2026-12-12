@@ -1,0 +1,38 @@
+{
+ "SD": {
+  "score": 4,
+  "reason": "Meets all four beats with four clear subtitles, an exact 9.001s save click, and solid holds, but only verifies body.saved without checking for a rendered note element and leaves a 3.12s pause between finishing typing (5.88s) and clicking save."
+ },
+ "SI": {
+  "score": 4,
+  "reason": "Meets all four beats with four clear subtitles, an exact 9.001s save click, and natural pacing, but omits the body[data-ready='true'] check before ul#notes.empty on example.org, risking a premature pass before storage loads."
+ },
+ "SG": {
+  "score": 4,
+  "reason": "Meets all four beats with four clear subtitles, an exact 9.001s save click, and thorough checks, but has minor pacing roughness from a 3.70s idle pause on the empty popup (2.80s to 6.50s), omitted delay: 0 on waitFor steps, and no explicit trailing wait."
+ },
+ "SB": {
+  "score": 5,
+  "reason": "Hits every beat in order with four clear, properly aligned subtitles, an exact 9.001s save click, good holds, no superfluous steps, and robust verification via body.saved, #notes li.note, and body[data-ready=\"true\"] #notes.empty."
+ },
+ "SA": {
+  "score": 3,
+  "reason": "Runs cleanly with an exact 9.001s save click, strong verification, and natural pacing, but violates the four-subtitle requirement by producing five subtitles (splitting example.org navigation and opening the popup into separate labels)."
+ },
+ "SH": {
+  "score": 3,
+  "reason": "Runs cleanly with four subtitles, strong verification, and an 8.801s save click within tolerance, but suffers from awkward pacing: subtitle 2 flashes for only 0.62s (3.00s to 3.62s), typing is followed by a 3.38s idle gap, and there is no trailing wait on example.org."
+ },
+ "SE": {
+  "score": 0,
+  "reason": "Unusable because the rehearsal crashes on step 2 (waitFor h1 times out after 30s), failing before opening the popup, typing, saving, or visiting example.org."
+ },
+ "SC": {
+  "score": 3,
+  "reason": "Runs cleanly with strong verification and an 8.801s save click within tolerance, but places beat 3's label ('Save the note — the popup confirms it') on popupClick instead of popupType (leaving 'Open the TabNotes popup' on screen throughout typing) and adds two superfluous screenshot steps."
+ },
+ "SF": {
+  "score": 3,
+  "reason": "Runs cleanly with strong verification, good holds, and an 8.902s save click within tolerance, but places the beat 3 label ('Type the note and save it') on popupClick at 8.90s instead of popupType at 5.50s, so it appears nearly 2s after typing finishes while subtitle 2 lingers over typing."
+ }
+}

@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "run": "node scripts/run.mjs"
+    "run": "node scripts/run.mjs",
+    "test": "node --test test/",
+    "doctor": "node scripts/doctor.mjs"
   },
   "dependencies": {
     "obs-websocket-js": "^5.0.8",

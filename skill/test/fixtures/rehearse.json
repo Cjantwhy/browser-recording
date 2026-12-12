@@ -1,0 +1,14 @@
+{
+  "$schema": "../../scripts/timeline.schema.json",
+  "title": "e2e rehearsal fixture",
+  "config": { "extension": "../../examples/test-extension", "leadMs": 100, "defaultDelay": 100, "tailMs": 100, "cursorMoveMs": 50, "typeDelay": 5 },
+  "steps": [
+    { "action": "goto", "url": "data:text/html,<input id=q><p id=out></p><script>q.oninput=()=>out.textContent=q.value</script>", "label": "Open page" },
+    { "action": "type", "selector": "#q", "text": "hello", "label": "Type" },
+    { "action": "waitFor", "selector": "#out" },
+    { "action": "openPopup", "label": "Open popup" },
+    { "action": "popupClick", "selector": "#btn", "label": "Click" },
+    { "action": "waitFor", "target": "popup", "selector": "body.done" },
+    { "action": "extensionEval", "expression": "1 + 1" }
+  ]
+}

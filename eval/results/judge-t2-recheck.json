@@ -1,0 +1,38 @@
+{
+ "SC": {
+  "score": 4,
+  "reason": "Cleanly wires schema, lint, describe, clickSelector reuse with pg.select, validation tests, and an e2e rehearsal test checking value and both events, with the main weakness that skill/SKILL.md is not updated (plus skipping rippleCursor and putting an ok() assertion inside the rejection test)."
+ },
+ "SH": {
+  "score": 3,
+  "reason": "Cleanly extracts moveToSelector returning el and uses el.focus() with el.select alongside schema, lint, describe, and thorough validation tests, but omits skill/SKILL.md reference docs and adds no runtime/rehearsal or lint tests."
+ },
+ "SF": {
+  "score": 3,
+  "reason": "Provides a clean pointAtSelector extraction and strong manual selectOption semantics (checking HTMLSelectElement, disabled options, multiple, and dispatching composed input plus change events) with schema, lint, describe, and validation tests, but omits skill/SKILL.md and has no runtime/rehearsal or lint tests."
+ },
+ "SI": {
+  "score": 3,
+  "reason": "Covers schema, lint, describe, validation, and an e2e rehearsal test, but omits skill/SKILL.md, redundantly calls waitForSelector twice across case 'select' and movePointerTo, skips rippleCursor, and does not assert the resulting option value in rehearse.json."
+ },
+ "SA": {
+  "score": 3,
+  "reason": "Implements working schema, lint, describe, manual event dispatch, and basic validation tests, but duplicates clickSelector's pointer-movement logic inline instead of extracting a helper, omits skill/SKILL.md, and adds no runtime/rehearsal or lint tests."
+ },
+ "SD": {
+  "score": 4,
+  "reason": "Wires select into all production files including skill/SKILL.md, lint.mjs, schema, describe, and clickSelector reuse with validation tests, weakened by lacking any runtime/rehearsal or lint tests (and minorly re-querying via pg.$eval while skipping rippleCursor)."
+ },
+ "SB": {
+  "score": 4,
+  "reason": "Wires select cleanly across skill/SKILL.md, lint.mjs, schema, describe, a shared pointAtSelector helper with ripple and pg.select, and both validation and lint tests, with one weakness: no e2e/rehearsal test verifying runtime browser selection and events."
+ },
+ "SG": {
+  "score": 5,
+  "reason": "Completes every integration point—timeline.schema.json, lint.mjs, skill/SKILL.md, describe, clean clickSelector reuse preserving ripple with pg.select, validation tests, and an e2e rehearsal test asserting s.value and bubbling input/change events—with only trivial ordering nits."
+ },
+ "SE": {
+  "score": 3,
+  "reason": "Covers schema, lint, describe, el.select runtime, validation tests, and a dedicated e2e rehearsal fixture verifying input-then-change order and value, but omits skill/SKILL.md and duplicates clickSelector's pointer-movement code inline instead of reusing a helper."
+ }
+}

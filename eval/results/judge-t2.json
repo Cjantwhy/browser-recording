@@ -1,0 +1,38 @@
+{
+ "SD": {
+  "score": 4,
+  "reason": "Wires `select` across `timeline.schema.json`, `lint.mjs`, `run.mjs`, `SKILL.md`, and `validate.test.mjs` while reusing `clickSelector`, but omits cursor ripple, re-queries the selector in `pg.$eval`, and adds no e2e rehearsal or lint tests."
+ },
+ "SI": {
+  "score": 3,
+  "reason": "Implements schema, `lint.mjs`, `describe`, and bubbling `input`/`change` dispatch with a rehearsal update, but omits `SKILL.md`, redundantly calls `waitForSelector` twice (`case 'select'` and `movePointerTo`), omits cursor ripple, and waits on an empty `<p id=ev>` without asserting `s.value`."
+ },
+ "SG": {
+  "score": 5,
+  "reason": "Completes every integration point—schema, `lint.mjs`, `describe`, `SKILL.md`, clean `clickSelector` reuse with glide/ripple and `pg.select()`, validation tests, and an e2e rehearsal test verifying `s.value`, `e.bubbles`, and both `input` and `change`—with only minor placement nits in `SKILL.md` and `validate.test.mjs`."
+ },
+ "SB": {
+  "score": 4,
+  "reason": "Cleanly integrates `select` across schema, `lint.mjs`, `describe`, `SKILL.md`, a well-factored `pointAtSelector` helper with `pg.select()`, and both `validate.test.mjs` and `lint.test.mjs`, lacking only an e2e rehearsal test of runtime selection and events."
+ },
+ "SA": {
+  "score": 3,
+  "reason": "Covers schema, `lint.mjs`, `describe`, `validate.test.mjs`, and bubbling `input`/`change` dispatch with `focus()`, but omits `SKILL.md`, duplicates `clickSelector`'s pointer-movement logic inline in `runStep`, and lacks e2e rehearsal or lint tests."
+ },
+ "SH": {
+  "score": 4,
+  "reason": "Cleanly extracts `moveToSelector` returning `el` (avoiding duplicate queries), calls `el.focus()` and `el.select()`, and adds thorough `validate.test.mjs` cases plus schema, `lint.mjs`, and `describe`, but omits `SKILL.md` and e2e rehearsal tests."
+ },
+ "SE": {
+  "score": 3,
+  "reason": "Covers schema, `lint.mjs`, `describe`, `validate.test.mjs`, and a dedicated e2e rehearsal fixture (`select.json`) verifying `input` then `change` order, but omits `SKILL.md` and duplicates `clickSelector`'s pointer-movement logic inline in `runStep`."
+ },
+ "SC": {
+  "score": 4,
+  "reason": "Reuses `clickSelector` with `pg.select()` across schema, `lint.mjs`, `describe`, `validate.test.mjs`, and an e2e rehearsal test verifying `s.value` and both events, but omits the `SKILL.md` reference update and skips cursor ripple."
+ },
+ "SF": {
+  "score": 4,
+  "reason": "Cleanly extracts `pointAtSelector` returning `el` with the most thorough runtime semantics (handling `disabled`, `multiple`, `composed: true` on `input`, and listing available options on error) plus schema, `lint.mjs`, `describe`, and `validate.test.mjs`, but omits `SKILL.md` and e2e rehearsal tests."
+ }
+}

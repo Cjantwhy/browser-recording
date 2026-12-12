@@ -1,72 +1,66 @@
-// Dependency-free validator mirroring timeline.schema.json. Returns a list of error strings.
-const COMMON = ['action', 'at', 'delay', 'label', 'timeout'];
-const TARGET = ['target'];
-export const ACTIONS = {
-  wait: { req: ['ms'], opt: [] },
-  goto: { req: ['url'], opt: ['waitUntil'] },
-  click: { req: ['selector'], opt: [...TARGET, 'button', 'double'] },
-  popupClick: { req: ['selector'], opt: ['button', 'double'] },
-  type: { req: ['selector', 'text'], opt: [...TARGET, 'clear', 'charDelay', 'pressEnter'] },
-  popupType: { req: ['selector', 'text'], opt: ['clear', 'charDelay', 'pressEnter'] },
-  panelClick: { req: ['selector'], opt: ['button', 'double'] },
-  panelType: { req: ['selector', 'text'], opt: ['clear', 'charDelay', 'pressEnter'] },
-  openSidePanel: { req: [], opt: ['extension'] },
-  scroll: { req: [], opt: [...TARGET, 'x', 'y', 'selector', 'smooth', 'duration'] },
-  openPopup: { req: [], opt: ['extension'] },
-  osClick: { req: ['x', 'y'], opt: ['button', 'double', 'easing'] },
-  osKey: { req: ['keys'], opt: [] },
-  screenshot: { req: [], opt: [...TARGET, 'name', 'fullPage'] },
-  mark: { req: ['label'], opt: [] },
-  waitFor: { req: ['selector'], opt: [...TARGET, 'hidden'] },
-  extensionEval: { req: ['expression'], opt: ['extension'] },
-};
-const CONFIG_KEYS = ['extension', 'fakeCursor', 'windowSize', 'windowPosition', 'defaultDelay', 'leadMs',
-  'tailMs', 'cursorMoveMs', 'typeDelay', 'stepTimeout', 'showSystemCursor'];
-const INT_KEYS = ['at', 'delay', 'timeout', 'ms', 'x', 'y', 'duration', 'charDelay', 'easing', 'extension'];
-const NONNEG = ['at', 'delay', 'timeout', 'ms', 'duration', 'charDelay', 'easing', 'extension'];
-const BOOL_KEYS = ['double', 'clear', 'pressEnter', 'smooth', 'fullPage', 'hidden'];
-const STR_KEYS = ['url', 'selector', 'text', 'label', 'name', 'expression'];
+// Timeline validation driven by timeline.schema.json (the single source of truth): interprets the subset of
+// JSON Schema the file uses and returns readable error strings. Semantic checks live in lint.mjs.
+import { loadSchema } from './reference.mjs';
+
+const schema = loadSchema();
+const defs = schema.$defs;
+const resolve = p => (p?.$ref ? defs[p.$ref.split('/').pop()] : p);
+const COMMON = defs.common; // at, delay, label, timeout: branches list them as {} and inherit these
+
+export const ACTIONS = {};
+for (const b of defs.step.oneOf) {
+  const names = b.properties.action.const ? [b.properties.action.const] : b.properties.action.enum;
+  const props = {};
+  for (const [k, p] of Object.entries(b.properties)) if (k !== 'action') props[k] = Object.keys(p).length ? resolve(p) : COMMON[k];
+  for (const n of names) ACTIONS[n] = { req: b.required.filter(k => k !== 'action'), props };
+}
+const CONFIG = defs.config.properties;
+const EXCLUSIVE = defs.timing.not.required; // ["at", "delay"]
+
+const typeOk = (t, v) => (t === 'integer' ? Number.isInteger(v) : t === 'array' ? Array.isArray(v)
+  : t === 'object' ? v !== null && typeof v === 'object' && !Array.isArray(v) : typeof v === t);
+const article = t => (t === 'integer' || t === 'array' || t === 'object' ? `an ${t}` : t === 'boolean' ? 'boolean' : `a ${t}`);
+
+function checkValue(p, v, where) {
+  if (p.oneOf) {
+    if (p.oneOf.some(o => checkValue(o, v, where).length === 0)) return [];
+    return [`${where} must be ${p.oneOf.map(o => (o.type === 'array' ? `a${o.minItems ? ' non-empty' : 'n'} array of ${o.items.type}s` : article(o.type))).join(' or ')}`];
+  }
+  if (p.enum && !p.enum.includes(v)) return [`${where} must be one of ${p.enum.map(e => JSON.stringify(e)).join(', ')}`];
+  if (p.const !== undefined && v !== p.const) return [`${where} must be ${JSON.stringify(p.const)}`];
+  if (p.type && !typeOk(p.type, v)) return [`${where} must be ${article(p.type)}`];
+  if (p.minimum !== undefined && v < p.minimum) return [`${where} must be >= ${p.minimum}`];
+  if (p.pattern && !new RegExp(p.pattern).test(v)) return [`${where} must match ${p.pattern} (e.g. ${p.pattern.includes('-?') ? '"0,0"' : '"1280,720"'})`];
+  if (p.minItems !== undefined && v.length < p.minItems) return [`${where} must have at least ${p.minItems} item(s)`];
+  if (p.items) return v.flatMap((x, i) => checkValue(p.items, x, `${where}[${i}]`));
+  return [];
+}
 
 export function validateTimeline(tl) {
   const errs = [];
   if (!tl || typeof tl !== 'object' || Array.isArray(tl)) return ['timeline must be a JSON object'];
-  for (const k of Object.keys(tl)) if (!['$schema', 'title', 'config', 'steps'].includes(k)) errs.push(`unknown top-level key "${k}"`);
+  for (const k of Object.keys(tl)) if (!(k in schema.properties)) errs.push(`unknown top-level key "${k}"`);
+  if (tl.title !== undefined && typeof tl.title !== 'string') errs.push('title must be a string');
   if (tl.config !== undefined) {
-    if (typeof tl.config !== 'object' || Array.isArray(tl.config)) errs.push('config must be an object');
-    else for (const k of Object.keys(tl.config)) if (!CONFIG_KEYS.includes(k)) errs.push(`config: unknown key "${k}"`);
-    const c = tl.config || {};
-    for (const k of ['windowSize']) if (c[k] !== undefined && !/^\d+,\d+$/.test(c[k])) errs.push(`config.${k} must look like "1280,720"`);
-    if (c.windowPosition !== undefined && !/^-?\d+,-?\d+$/.test(c.windowPosition)) errs.push('config.windowPosition must look like "0,0"');
-    for (const k of ['fakeCursor', 'showSystemCursor']) if (c[k] !== undefined && typeof c[k] !== 'boolean') errs.push(`config.${k} must be boolean`);
-    for (const k of ['defaultDelay', 'leadMs', 'tailMs', 'cursorMoveMs', 'typeDelay', 'stepTimeout'])
-      if (c[k] !== undefined && !(Number.isInteger(c[k]) && c[k] >= 0)) errs.push(`config.${k} must be a non-negative integer`);
-    if (c.extension !== undefined && !(typeof c.extension === 'string' || (Array.isArray(c.extension) && c.extension.every(e => typeof e === 'string'))))
-      errs.push('config.extension must be a string or array of strings');
+    if (!typeOk('object', tl.config)) errs.push('config must be an object');
+    else for (const [k, v] of Object.entries(tl.config)) {
+      if (!(k in CONFIG)) errs.push(`config: unknown key "${k}" (known: ${Object.keys(CONFIG).join(', ')})`);
+      else errs.push(...checkValue(CONFIG[k], v, `config.${k}`));
+    }
   }
   if (!Array.isArray(tl.steps) || tl.steps.length === 0) { errs.push('steps must be a non-empty array'); return errs; }
   tl.steps.forEach((s, i) => {
     const p = `steps[${i}]`;
-    if (!s || typeof s !== 'object') { errs.push(`${p} must be an object`); return; }
+    if (!typeOk('object', s)) { errs.push(`${p} must be an object`); return; }
     const spec = ACTIONS[s.action];
-    if (!spec) { errs.push(`${p}: unknown action "${s.action}" (known: ${Object.keys(ACTIONS).join(', ')})`); return; }
+    if (!spec) { errs.push(`${p}: unknown action ${JSON.stringify(s.action)} (known: ${Object.keys(ACTIONS).join(', ')})`); return; }
     for (const k of spec.req) if (s[k] === undefined) errs.push(`${p} (${s.action}): missing "${k}"`);
-    for (const k of Object.keys(s)) if (!COMMON.includes(k) && !spec.req.includes(k) && !spec.opt.includes(k))
-      errs.push(`${p} (${s.action}): unknown key "${k}"`);
-    if (s.at !== undefined && s.delay !== undefined) errs.push(`${p}: set either "at" or "delay", not both`);
-    for (const k of INT_KEYS) if (s[k] !== undefined && !Number.isInteger(s[k])) errs.push(`${p}: "${k}" must be an integer`);
-    for (const k of NONNEG) if (Number.isInteger(s[k]) && s[k] < 0) errs.push(`${p}: "${k}" must be >= 0`);
-    if (s.timeout !== undefined && s.timeout < 100) errs.push(`${p}: "timeout" must be >= 100`);
-    for (const k of BOOL_KEYS) if (s[k] !== undefined && typeof s[k] !== 'boolean') errs.push(`${p}: "${k}" must be boolean`);
-    for (const k of STR_KEYS) if (s[k] !== undefined && typeof s[k] !== 'string') errs.push(`${p}: "${k}" must be a string`);
-    if (s.target !== undefined && !['page', 'popup', 'sidepanel'].includes(s.target)) errs.push(`${p}: "target" must be "page", "popup" or "sidepanel"`);
-    if (s.button !== undefined) {
-      const ok = s.action === 'osClick' ? ['left', 'right'] : ['left', 'right', 'middle'];
-      if (!ok.includes(s.button)) errs.push(`${p}: "button" must be one of ${ok.join(', ')}`);
+    for (const [k, v] of Object.entries(s)) {
+      if (k === 'action') continue;
+      if (!(k in spec.props)) errs.push(`${p} (${s.action}): unknown key "${k}" (allowed: ${Object.keys(spec.props).join(', ')})`);
+      else errs.push(...checkValue(spec.props[k], v, `${p}: "${k}"`));
     }
-    if (s.waitUntil !== undefined && !['load', 'domcontentloaded', 'networkidle0', 'networkidle2'].includes(s.waitUntil))
-      errs.push(`${p}: bad "waitUntil"`);
-    if (s.action === 'osKey' && !(typeof s.keys === 'string' || (Array.isArray(s.keys) && s.keys.length && s.keys.every(k => typeof k === 'string'))))
-      errs.push(`${p}: "keys" must be a string or non-empty array of strings`);
+    if (EXCLUSIVE.every(k => s[k] !== undefined)) errs.push(`${p}: set either "${EXCLUSIVE.join('" or "')}", not both`);
   });
   return errs;
 }

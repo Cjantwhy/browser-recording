@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# The repo's CI (no remote): unit tests, timeline lint and headless rehearsals. Enable: git config core.hooksPath .githooks
+set -e
+cd "$(git rev-parse --show-toplevel)/skill"
+npm test --silent

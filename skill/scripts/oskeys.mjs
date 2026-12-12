@@ -19,6 +19,8 @@ const ALIAS = { escape: 'esc', backspace: 'delete', del: 'fwd-delete', up: 'arro
 // [flag mask, modifier key code]
 const MODS = { cmd: [0x100000, 55], shift: [0x20000, 56], alt: [0x80000, 58], ctrl: [0x40000, 59], fn: [0x800000, 63] };
 const MOD_ALIAS = { command: 'cmd', meta: 'cmd', control: 'ctrl', option: 'alt', opt: 'alt' };
+export const KEY_NAMES = [...Object.keys(KEYCODES), ...Object.keys(ALIAS).filter(k => k !== ' ')];
+export const MODIFIER_NAMES = [...Object.keys(MODS), ...Object.keys(MOD_ALIAS)];
 
 /** "cmd+shift+t" -> { code, mods: ['cmd','shift'] }. Throws on unknown names. */
 export function parseCombo(combo) {

@@ -1,0 +1,20 @@
+{
+ "task": "t2",
+ "raw": 9,
+ "max": 10,
+ "probe": 9,
+ "pts": {
+  "npmTest": 0,
+  "validator": 2,
+  "reference": 1,
+  "dryRun": 1,
+  "pageSelect": 1,
+  "events": 1,
+  "popupSelect": 1,
+  "fakeCursor": 1,
+  "testsIntact": 1
+ },
+ "notes": [
+  "npm test: ✖ rehearsal runs page, popup and service-worker steps headless (31371.794917ms) | ✔ a failing step exits 1 with a failure screenshot (4951.933583ms) | ℹ fail 1 | ✖ failing tests: | ✖ rehearsal runs page, popup and service-worker steps headless (31371.794917ms) |   AssertionError [ERR_ASSERTION]: [  setup   ] timeline /Users/andywang/.cache/brw/5f57f59c/browser-recording/skill/test/fixtures/rehearse.json (rehearsal, headless, no recording)"
+ ]
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Scripted Chromium session recorded by OBS. See ../SKILL.md.
+// Scripted Chromium session recorded by OBS. `node scripts/run.mjs --help`.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -11,32 +11,16 @@ import { loadEnv } from './env.mjs';
 import { validateTimeline } from './validate.mjs';
 import { enableCursor, moveCursor, rippleCursor, hideCursor } from './cursor.mjs';
 import { connectObs, selectSetup, startRecording, stopRecording, ensureCaptureVisible } from './obs.mjs';
-import { parseCombo, pressKeys, activatePid, accessibilityTrusted } from './oskeys.mjs';
+import { pressKeys, activatePid, accessibilityTrusted } from './oskeys.mjs';
+import { OPTIONS, HELP } from './cli.mjs';
+import { lintTimeline, formatFindings } from './lint.mjs';
+import { renderReference } from './reference.mjs';
+import { verifyRun } from './verify-run.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const HELP = `usage: node scripts/run.mjs <timeline.json> [options]
-
-  --extension <dir>       unpacked extension (repeatable); overrides timeline config.extension and .env
-  --chrome <path>         Chrome for Testing executable (default: CHROME_PATH in .env)
-  --out <dir>             parent folder for the run folder (default: OUTPUT_ROOT in .env)
-  --window-size W,H       browser window size in screen points
-  --window-position X,Y
-  --fake-cursor / --no-fake-cursor
-  --obs-url <ws://...>  --obs-password <pw>
-  --dry-run               validate the timeline and print the plan, do not launch anything
-  -h, --help`;
-
 // ---------- args & config ----------
-const { values: cli, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    extension: { type: 'string', multiple: true }, chrome: { type: 'string' }, out: { type: 'string' },
-    'window-size': { type: 'string' }, 'window-position': { type: 'string' },
-    'fake-cursor': { type: 'boolean' }, 'no-fake-cursor': { type: 'boolean' },
-    'obs-url': { type: 'string' }, 'obs-password': { type: 'string' },
-    'dry-run': { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
-  },
-});
+const { values: cli, positionals } = parseArgs({ allowPositionals: true, options: OPTIONS });
+if (cli.reference) { console.log(renderReference()); process.exit(0); }
 if (cli.help || positionals.length !== 1) { console.log(HELP); process.exit(cli.help ? 0 : 2); }
 
 const env = loadEnv();
@@ -60,6 +44,19 @@ else if (tc.extension) extensionPaths = asList(tc.extension).map(p => path.resol
 else extensionPaths = asList(env.EXTENSION_PATH).flatMap(s => s.split(',')).filter(Boolean).map(p => path.resolve(p));
 extensionPaths = extensionPaths.map(p => fs.existsSync(p) ? fs.realpathSync(p) : p);
 
+// Semantic lint (manifest-aware when every extension's manifest is readable).
+let manifests = [];
+for (const p of extensionPaths) {
+  try { manifests.push(JSON.parse(fs.readFileSync(path.join(p, 'manifest.json'), 'utf8'))); } catch { manifests = null; break; }
+}
+const findings = lintTimeline(timeline, { manifests });
+for (const line of formatFindings(findings)) console.error(line);
+if (findings.some(f => f.level === 'error')) { console.error('timeline has errors; nothing was launched'); process.exit(2); }
+
+const rehearse = !!cli.rehearse;
+const needsWindow = timeline.steps.some(s => ['openSidePanel', 'panelClick', 'panelType', 'osClick', 'osKey'].includes(s.action) || s.target === 'sidepanel');
+const headless = rehearse && (cli.headless ? true : cli.headed ? false : !needsWindow);
+
 const cfg = {
   chrome: cli.chrome || env.CHROME_PATH,
   outRoot: path.resolve(cli.out || env.OUTPUT_ROOT || path.join(process.env.HOME, 'Movies/agent-recordings')),
@@ -75,6 +72,21 @@ const cfg = {
   // Real macOS pointer in the capture: needed for osClick, distracting next to the fake one otherwise.
   showSystemCursor: tc.showSystemCursor ?? (env.SHOW_SYSTEM_CURSOR ? env.SHOW_SYSTEM_CURSOR === 'true' : timeline.steps.some(s => s.action === 'osClick')),
 };
+
+// Rehearsal gate: recording refuses a timeline (or extension) that has not passed --rehearse since it last changed.
+const fingerprint = (() => {
+  const h = crypto.createHash('sha256').update(fs.readFileSync(timelinePath));
+  const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    if (e.name === 'node_modules' || e.name.startsWith('.')) continue;
+    const p = path.join(d, e.name);
+    if (e.isDirectory()) walk(p); else h.update(p).update(fs.readFileSync(p));
+  } };
+  for (const p of extensionPaths) if (fs.existsSync(p)) walk(p);
+  return h.digest('hex');
+})();
+const rehearsalStore = path.join(cfg.outRoot, '.rehearsed.json');
+const readStore = () => { try { return JSON.parse(fs.readFileSync(rehearsalStore, 'utf8')); } catch { return {}; } };
+const rehearsedAt = readStore()[fingerprint] ?? null;
 
 const describe = s => {
   switch (s.action) {
@@ -96,7 +108,9 @@ const describe = s => {
 const labelOf = (s, i) => s.label ?? `${i + 1}. ${describe(s)}`;
 
 if (cli['dry-run']) {
-  console.log(JSON.stringify({ timeline: timelinePath, extensions: extensionPaths, config: cfg }, null, 2));
+  console.log(JSON.stringify({ timeline: timelinePath, extensions: extensionPaths, config: cfg, lint: findings }, null, 2));
+  console.log(rehearsedAt ? `rehearsal: passed ${rehearsedAt} for this exact timeline + extension`
+    : 'rehearsal: none for this version; recording refuses until `--rehearse` passes');
   timeline.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(3)}  ${s.at != null ? `at ${s.at}` : `+${s.delay ?? (i === 0 ? cfg.leadMs : cfg.defaultDelay)}`}ms  ${labelOf(s, i)}`));
   process.exit(0);
 }
@@ -105,13 +119,13 @@ if (cli['dry-run']) {
 const preErr = [];
 if (!cfg.chrome || !fs.existsSync(cfg.chrome)) preErr.push(`Chrome for Testing not found at "${cfg.chrome}" (set CHROME_PATH in .env or pass --chrome)`);
 for (const p of extensionPaths) if (!fs.existsSync(path.join(p, 'manifest.json'))) preErr.push(`no manifest.json in extension dir ${p}`);
-if (!env.OBS_WS_PASSWORD) preErr.push('OBS_WS_PASSWORD is empty (see .env)');
+if (!rehearse && !rehearsedAt && !cli['skip-rehearsal-check'])
+  preErr.push(`this timeline (or its extension) has not passed a rehearsal since it last changed: run it with --rehearse first (or pass --skip-rehearsal-check)`);
+if (!rehearse && !env.OBS_WS_PASSWORD) preErr.push('OBS_WS_PASSWORD is empty (see .env; scripts/doctor.mjs checks the setup)');
 const needsPopup = timeline.steps.some(s => ['openPopup', 'popupClick', 'popupType', 'openSidePanel', 'panelClick', 'panelType', 'extensionEval'].includes(s.action) || ['popup', 'sidepanel'].includes(s.target));
 if (needsPopup && !extensionPaths.length) preErr.push('timeline uses popup/extension steps but no extension is configured');
 if (timeline.steps.some(s => s.action === 'osClick') && spawnSync('which', ['cliclick']).status !== 0)
   preErr.push('osClick needs cliclick (brew install cliclick)');
-for (const [i, s] of timeline.steps.entries()) if (s.action === 'osKey')
-  for (const k of asList(s.keys)) { try { parseCombo(k); } catch (e) { preErr.push(`steps[${i}]: ${e.message}`); } }
 if (timeline.steps.some(s => s.action === 'osClick' || s.action === 'osKey') && !accessibilityTrusted())
   preErr.push('osClick/osKey need Accessibility for the terminal app running this script: System Settings → Privacy & Security → Accessibility (macOS 27: "Device Control and Data Access" / 设备控制和数据访问), then restart the terminal');
 if (preErr.length) { console.error('cannot start:\n  ' + preErr.join('\n  ')); process.exit(2); }
@@ -132,7 +146,7 @@ function log(msg) {
   console.log(line);
   fs.appendFileSync(logFile, line + '\n');
 }
-log(`timeline ${timelinePath}`);
+log(`timeline ${timelinePath}${rehearse ? ` (rehearsal, ${headless ? 'headless' : 'headed'}, no recording)` : ''}`);
 log(`run folder ${runDir}`);
 
 // ---------- state & cleanup ----------
@@ -161,7 +175,7 @@ function cleanup() {
     if (obs) await obs.disconnect().catch(() => {});
     writeSrt();
     fs.writeFileSync(path.join(runDir, 'run.json'), JSON.stringify({
-      title: timeline.title ?? null, timeline: timelinePath, status, error: failure,
+      title: timeline.title ?? null, timeline: timelinePath, rehearsal: rehearse, status, error: failure,
       startedAt: t0 ? new Date(t0).toISOString() : null, video: videoPath, extensions: extensionPaths,
       config: cfg, steps: records,
     }, null, 2));
@@ -225,14 +239,37 @@ async function attachExtensions() {
 let page = null, popup = null, sidepanel = null;
 const shotsDir = path.join(runDir, 'screenshots');
 
-function pageFor(step) {
+// A side panel opened by the extension itself (e.g. a popup button calling chrome.sidePanel.open()).
+function sidePanelTarget() {
+  for (const ext of extensions) {
+    if (!ext.sidePanel) continue;
+    const url = `chrome-extension://${ext.id}/${ext.sidePanel.replace(/^\//, '')}`;
+    const t = browser.targets().find(t => t.url().split(/[?#]/)[0] === url);
+    if (t) return t;
+  }
+  return null;
+}
+async function attachSidePanel(target) {
+  const pg = await target.asPage();
+  await pg.waitForFunction(() => document.readyState === 'complete', { timeout: 10000 });
+  if (cfg.fakeCursor) await enableCursor(pg);
+  log(`  side panel attached: ${target.url()}`);
+  return pg;
+}
+
+async function pageFor(step) {
   const t = step.action.startsWith('popup') ? 'popup' : step.action.startsWith('panel') ? 'sidepanel' : step.target ?? 'page';
   if (t === 'popup') {
     if (!popup || popup.isClosed()) throw new Error('no open extension popup (run openPopup first; the popup closes when it loses focus, e.g. after osClick elsewhere)');
     return popup;
   }
   if (t === 'sidepanel') {
-    if (!sidepanel || sidepanel.isClosed()) throw new Error('no open extension side panel (run openSidePanel first)');
+    if (!sidepanel || sidepanel.isClosed()) {
+      let target = null;
+      for (let i = 0; i < 30 && !(target = sidePanelTarget()); i++) await sleep(100);
+      if (!target) throw new Error('no open extension side panel (run openSidePanel first)');
+      sidepanel = await attachSidePanel(target);
+    }
     return sidepanel;
   }
   return page;
@@ -255,10 +292,10 @@ async function triggerAction(ext) {
   } finally { await cdp.detach().catch(() => {}); }
 }
 
-async function openExtensionSurface(ext, timeout, kind, open) {
+async function openExtensionSurface(ext, timeout, kind, open, pagePath) {
   const before = new Set(browser.targets());
-  const prefix = `chrome-extension://${ext.id}/`;
-  const waiting = browser.waitForTarget(t => !before.has(t) && t.url().startsWith(prefix) && !['service_worker', 'background_page'].includes(t.type()), { timeout });
+  const want = `chrome-extension://${ext.id}/${pagePath.replace(/^\//, '')}`;
+  const waiting = browser.waitForTarget(t => !before.has(t) && t.url().split(/[?#]/)[0] === want, { timeout });
   await page.bringToFront();
   try { await open(); } catch (e) { waiting.catch(() => {}); throw e; }
   let target;
@@ -307,9 +344,9 @@ async function runStep(step, timeout) {
       await page.goto(step.url, { waitUntil: step.waitUntil ?? 'load', timeout });
       return;
     case 'click': case 'popupClick': case 'panelClick':
-      await clickSelector(pageFor(step), step, timeout); return;
+      await clickSelector(await pageFor(step), step, timeout); return;
     case 'type': case 'popupType': case 'panelType': {
-      const pg = pageFor(step);
+      const pg = await pageFor(step);
       await clickSelector(pg, step, timeout);
       if (step.clear) {
         await pg.$eval(step.selector, el => {
@@ -322,7 +359,7 @@ async function runStep(step, timeout) {
       return;
     }
     case 'scroll': {
-      const pg = pageFor(step), smooth = step.smooth ?? true;
+      const pg = await pageFor(step), smooth = step.smooth ?? true;
       if (step.selector) {
         const el = await pg.waitForSelector(step.selector, { timeout });
         await el.evaluate((e, s) => e.scrollIntoView({ behavior: s ? 'smooth' : 'auto', block: 'center' }), smooth);
@@ -341,9 +378,9 @@ async function runStep(step, timeout) {
       popup = await openExtensionSurface(ext, timeout, 'popup', async () => {
         if (ext.worker) {
           try { await ext.worker.evaluate(() => chrome.action.openPopup()); }
-          catch (e) { throw new Error(`chrome.action.openPopup() failed: ${e.message}`); }
+          catch (e) { throw new Error(`chrome.action.openPopup() failed: ${e.message} (the browser window must be focused and not minimized, with no other browser dialog open)`); }
         } else await triggerAction(ext);
-      });
+      }, ext.popup);
       return;
     }
     case 'openSidePanel': {
@@ -351,9 +388,12 @@ async function runStep(step, timeout) {
       if (!ext) throw new Error(`no extension #${step.extension ?? 0}`);
       if (!ext.sidePanel) throw new Error(`extension "${ext.name}" has no side_panel.default_path in its manifest`);
       if (sidepanel && !sidepanel.isClosed()) { log('  side panel already open'); return; }
+      const existing = sidePanelTarget();
+      if (existing) { sidepanel = await attachSidePanel(existing); return; }
+      if (headless) throw new Error('side panels do not open in headless mode; rehearse with --headed');
       // chrome.sidePanel.open() needs a user gesture, so trigger the toolbar action instead. That opens the
       // panel only if the extension set openPanelOnActionClick (most side-panel extensions do).
-      sidepanel = await openExtensionSurface(ext, Math.min(timeout, 10000), 'side panel', () => triggerAction(ext))
+      sidepanel = await openExtensionSurface(ext, Math.min(timeout, 10000), 'side panel', () => triggerAction(ext), ext.sidePanel)
         .catch(e => { throw new Error(`${e.message}. The extension must call chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }) (or open the panel itself from a popup click)`); });
       return;
     }
@@ -372,7 +412,7 @@ async function runStep(step, timeout) {
       return;
     }
     case 'screenshot': {
-      const pg = pageFor(step);
+      const pg = await pageFor(step);
       const n = String(records.length).padStart(2, '0');
       const name = (step.name ?? `${step.target ?? 'page'}`).replace(/[^\w.-]+/g, '_');
       const file = path.join(shotsDir, `${n}-${name}.png`);
@@ -381,7 +421,7 @@ async function runStep(step, timeout) {
       return;
     }
     case 'waitFor':
-      await pageFor(step).waitForSelector(step.selector, step.hidden ? { hidden: true, timeout } : { visible: true, timeout });
+      await (await pageFor(step)).waitForSelector(step.selector, step.hidden ? { hidden: true, timeout } : { visible: true, timeout });
       return;
     case 'extensionEval': {
       const ext = extensions[step.extension ?? 0];
@@ -402,11 +442,13 @@ function withTimeout(p, ms, what) {
 // ---------- main ----------
 async function main() {
   // 1. OBS
-  ({ obs } = await connectObs(env, log));
-  const rs = await obs.call('GetRecordStatus');
-  if (rs.outputActive) throw new Error('OBS is already recording; refusing to start a second run (stop it in OBS first)');
-  restoreObs = await selectSetup(obs, env, log);
-  log(`OBS ready (profile ${env.OBS_PROFILE}, collection ${env.OBS_COLLECTION}, scene ${env.OBS_SCENE})`);
+  if (!rehearse) {
+    ({ obs } = await connectObs(env, log));
+    const rs = await obs.call('GetRecordStatus');
+    if (rs.outputActive) throw new Error('OBS is already recording; refusing to start a second run (if a previous run was killed, run: node scripts/stop-recording.mjs)');
+    restoreObs = await selectSetup(obs, env, log);
+    log(`OBS ready (profile ${env.OBS_PROFILE}, collection ${env.OBS_COLLECTION}, scene ${env.OBS_SCENE})`);
+  }
 
   // 2. Browser
   const args = [`--window-position=${cfg.windowPosition}`, `--window-size=${cfg.windowSize}`,
@@ -419,7 +461,7 @@ async function main() {
     translate: { enabled: false }, browser: { has_seen_welcome_page: true },
     credentials_enable_service: false, profile: { password_manager_enabled: false } }));
   browser = await puppeteer.launch({
-    executablePath: cfg.chrome, headless: false, pipe: true, defaultViewport: null, args, userDataDir: profileDir,
+    executablePath: cfg.chrome, headless, pipe: true, defaultViewport: null, args, userDataDir: profileDir,
     // Puppeteer's own signal handlers call process.exit() before our cleanup can stop OBS.
     handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
     // --enable-automation shows the "controlled by automated test software" bar in the recording.
@@ -430,13 +472,17 @@ async function main() {
   if (cfg.fakeCursor) await enableCursor(page);
   if (extensionPaths.length) await attachExtensions();
   await page.bringToFront();
-  if (process.env.SKIP_CAPTURE_CHECK !== '1') await ensureCaptureVisible(obs, env, log, { showCursor: cfg.showSystemCursor });
-
-  // 3. Record (only after the browser is up), and wait for OBS to confirm.
-  recordingRequested = true;
-  await startRecording(obs);
-  t0 = Date.now();
-  log('recording started (OBS_WEBSOCKET_OUTPUT_STARTED)');
+  if (rehearse) {
+    t0 = Date.now();
+    log('rehearsal started (no recording)');
+  } else {
+    if (process.env.SKIP_CAPTURE_CHECK !== '1') await ensureCaptureVisible(obs, env, log, { showCursor: cfg.showSystemCursor });
+    // 3. Record (only after the browser is up), and wait for OBS to confirm.
+    recordingRequested = true;
+    await startRecording(obs);
+    t0 = Date.now();
+    log('recording started (OBS_WEBSOCKET_OUTPUT_STARTED)');
+  }
 
   // 4. Timeline
   let prevEnd = 0;
@@ -449,7 +495,7 @@ async function main() {
     const label = labelOf(step, i);
     const rec = { index: i + 1, action: step.action, label, labelGiven: step.label != null, start: rel(), end: null, ok: null };
     records.push(rec);
-    obs.call('CreateRecordChapter', { chapterName: label }).catch(e => log(`  (chapter not created: ${e.message})`));
+    obs?.call('CreateRecordChapter', { chapterName: label }).catch(e => log(`  (chapter not created: ${e.message})`));
     log(`#${i + 1} ${step.action} — ${label}`);
     const timeout = step.timeout ?? cfg.stepTimeout;
     try {
@@ -475,6 +521,15 @@ try {
   if (popup && !popup.isClosed()) await popup.screenshot({ path: path.join(shotsDir, 'failure-popup.png') }).catch(() => {});
 }
 await cleanup();
-log(`${status === 'ok' ? 'finished' : status.toUpperCase()}: ${runDir}`);
+if (rehearse && status === 'ok') {
+  fs.mkdirSync(cfg.outRoot, { recursive: true });
+  fs.writeFileSync(rehearsalStore, JSON.stringify({ ...readStore(), [fingerprint]: new Date().toISOString() }, null, 1));
+  log('rehearsal passed: this timeline may now be recorded');
+}
+let verified = true;
+if (videoPath && status === 'ok' && spawnSync('which', ['ffprobe']).status === 0) {
+  for (const r of verifyRun(runDir)) { log(`  verify ${r.ok ? 'ok' : 'FAILED'}: ${r.name}: ${r.detail}`); verified &&= r.ok; }
+}
+log(`${status === 'ok' && verified ? 'finished' : status === 'ok' ? 'RECORDED BUT VERIFICATION FAILED' : status.toUpperCase()}: ${runDir}`);
 if (videoPath) log(`video: ${videoPath}`);
-process.exit(status === 'ok' ? 0 : 1);
+process.exit(status === 'ok' && verified ? 0 : 1);

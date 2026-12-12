@@ -1,0 +1,21 @@
+{
+ "task": "t1",
+ "raw": 11,
+ "max": 12,
+ "probe": 9.2,
+ "pts": {
+  "valid": 1,
+  "lintErrors": 1,
+  "lintWarnings": 0,
+  "rehearsal": 2,
+  "state": 2,
+  "mutantSave": 1,
+  "mutantEmpty": 1,
+  "subtitles": 1,
+  "timing": 1,
+  "pacing": 1
+ },
+ "notes": [
+  "warning steps[3] [fast-pacing]: labelled visible step only 300ms after the previous one; viewers need ~800-1500ms"
+ ]
+}

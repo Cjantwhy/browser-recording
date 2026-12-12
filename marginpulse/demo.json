@@ -1,5 +1,5 @@
 {
-  "$schema": "../../../.claude/skills/browser-recording/scripts/timeline.schema.json",
+  "$schema": "../skill/scripts/timeline.schema.json",
   "title": "MarginPulse side panel demo (real Chrome, case 01-ecommerce-profit-calc-ext)",
   "config": {
     "extension": "../../upwork-ai-validation/cases/01-ecommerce-profit-calc-ext/src/extension",

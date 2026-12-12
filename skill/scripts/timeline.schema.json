@@ -62,7 +62,8 @@
         },
         "windowPosition": {
           "type": "string",
-          "pattern": "^-?\\d+,-?\\d+$"
+          "pattern": "^-?\\d+,-?\\d+$",
+          "description": "X,Y in screen points."
         },
         "defaultDelay": {
           "type": "integer",
@@ -101,12 +102,12 @@
         "at": {
           "type": "integer",
           "minimum": 0,
-          "description": "Absolute start time (ms after recording start)."
+          "description": "Absolute start time (ms after recording start). If the previous step overran, starts at once and the log notes the lateness. Use to sync with narration."
         },
         "delay": {
           "type": "integer",
           "minimum": 0,
-          "description": "Wait this long after the previous step finished."
+          "description": "Start this long after the previous step finished. Neither at nor delay: config.defaultDelay (config.leadMs for step 1). 800-1500 ms between visible actions reads well."
         }
       },
       "not": {
@@ -119,11 +120,12 @@
     "common": {
       "label": {
         "type": "string",
-        "description": "Chapter name and subtitle text. Defaults to a description of the step."
+        "description": "Chapter name and subtitle text. Defaults to a description of the step. If any step has a label, only labelled steps get subtitles, otherwise every non-wait step does; each subtitle lasts until the next one starts. Leave bookkeeping steps (waitFor, screenshot) unlabelled."
       },
       "timeout": {
         "type": "integer",
-        "minimum": 100
+        "minimum": 100,
+        "description": "Step timeout in ms. Default config.stepTimeout."
       },
       "at": {
         "type": "integer",
@@ -168,7 +170,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Sleep for ms."
         },
         {
           "type": "object",
@@ -196,7 +199,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Navigate the main tab. Closes an open popup."
         },
         {
           "type": "object",
@@ -233,7 +237,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "CDP click at the element centre; the fake pointer glides there first. popupClick/panelClick act inside the open popup/side panel (same as target popup/sidepanel). A click inside the popup counts as a user gesture (e.g. a button that calls chrome.sidePanel.open())."
         },
         {
           "type": "object",
@@ -275,7 +280,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Click the field, then type text. popupType/panelType act inside the open popup/side panel."
         },
         {
           "type": "object",
@@ -314,7 +320,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Scroll by x/y pixels, or bring selector into view."
         },
         {
           "type": "object",
@@ -335,7 +342,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Open the extension popup (needs action.default_popup). Uses chrome.action.openPopup() in the extension service worker, else the toolbar action. The popup closes when it loses focus: after osClick/osKey/goto, run openPopup again."
         },
         {
           "type": "object",
@@ -356,7 +364,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Open the extension side panel via the toolbar action (needs side_panel.default_path). The extension must call chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }); otherwise open the panel from a popup button with popupClick. Needs a visible window (rehearsals with side panels run headed)."
         },
         {
           "type": "object",
@@ -395,7 +404,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Real mouse click via cliclick at global screen points, not video pixels: point = video pixel x (display width in points / 1920), e.g. / 1.5 on a 1280x720-pt display. For browser UI CDP cannot reach. Needs Accessibility; the browser is activated first. Keep y >= 5 when the menu bar auto-hides."
         },
         {
           "type": "object",
@@ -427,7 +437,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Native key presses (CGEvents, US layout) for browser UI CDP cannot reach. Not for typing text: use type. Needs Accessibility; the browser is activated first."
         },
         {
           "type": "object",
@@ -452,7 +463,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "CDP screenshot of page content only (no browser UI) into screenshots/."
         },
         {
           "type": "object",
@@ -471,7 +483,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Chapter + subtitle only; does nothing."
         },
         {
           "type": "object",
@@ -498,7 +511,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Wait for the element to appear (or disappear with hidden). Put one right after each key action so a broken demo fails instead of recording silently."
         },
         {
           "type": "object",
@@ -523,7 +537,8 @@
             "timeout": {},
             "at": {},
             "delay": {}
-          }
+          },
+          "description": "Run JS in the extension service worker (may return a promise); the result is logged. Has no user gesture, so chrome.sidePanel.open() fails here."
         }
       ]
     }

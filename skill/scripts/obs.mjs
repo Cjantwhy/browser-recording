@@ -45,7 +45,8 @@ export async function connectObs(env, log, { timeoutMs = 60000 } = {}) {
     let ok = false;
     while (!ok && Date.now() < deadline) { await sleep(1000); ok = await tryConnect(); }
     if (!ok) throw new Error(`could not reach OBS websocket at ${url} within ${timeoutMs / 1000}s. ` +
-      `Is the WebSocket server enabled (OBS → Tools → WebSocket Server Settings), and has OBS passed its permission window?`);
+      `Is the WebSocket server enabled (OBS → Tools → WebSocket Server Settings), and has OBS passed its permission window? ` +
+      `Sandboxes that block loopback networking (e.g. agy --sandbox) cannot reach it: run outside them. node scripts/doctor.mjs checks the setup.`);
   }
   // Right after start OBS answers 207 "not ready" until the scene collection is loaded.
   const deadline = Date.now() + timeoutMs;
@@ -172,7 +173,8 @@ export async function ensureCaptureVisible(obs, env, log, { minCoverage = 0.05, 
   }
   throw new Error(`OBS capture of scene "${env.OBS_SCENE}" is still empty (${Math.round(cov * 100)}% of frame has content). ` +
     `Check OBS has Screen & System Audio Recording permission (录屏与系统录音) and its source targets the browser app (bundle id com.google.chrome.for.testing), ` +
-    `and that the browser window is on the captured display.`);
+    `and that the browser window is on the captured display. OBS logs (~/Library/Application Support/obs-studio/logs/, line "Permission for screen capture") ` +
+    `show the permission state; node scripts/doctor.mjs checks the rest.`);
 }
 
 /** Start recording and resolve only once OBS reports OBS_WEBSOCKET_OUTPUT_STARTED. */

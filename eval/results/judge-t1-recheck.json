@@ -1,0 +1,38 @@
+{
+ "SC": {
+  "score": 4,
+  "reason": "Meets the brief with strong verification (body.saved, #notes li.note, and #notes.empty after body[data-ready='true']), natural pacing, and save click starting at 8.801s, but places beat 3's subtitle on popupClick (leaving beat 2's subtitle up during typing and omitting typing from beat 3) and adds two superfluous screenshot steps."
+ },
+ "SH": {
+  "score": 3,
+  "reason": "Passes with thorough checks and a save click at 8.801s, but has awkward pacing: beat 2's subtitle flashes for only 0.62s before typing starts, followed by a 3.4s dead pause before clicking save and no trailing wait after verifying ul#notes.empty."
+ },
+ "SF": {
+  "score": 4,
+  "reason": "Meets the brief with strong verification, balanced pacing, and save click starting at 8.902s, with one minor weakness: beat 3's subtitle ('Type the note and save it') is placed on popupClick at 8.902s rather than popupType at 5.502s, so it appears after typing is already finished."
+ },
+ "SI": {
+  "score": 4,
+  "reason": "Meets the brief with exact 9.001s save timing, natural pacing, and four clear well-aligned subtitles, with one minor weakness: on example.org it waits for ul#notes.empty without first checking body[data-ready='true'] as it did on example.com."
+ },
+ "SA": {
+  "score": 3,
+  "reason": "Runs cleanly with exact 9.001s save timing, thorough verification, and good pacing, but violates the four-subtitle requirement by producing five subtitles (splitting beat 4 into 'Visit example.org' and 'Open TabNotes: no notes here yet')."
+ },
+ "SD": {
+  "score": 4,
+  "reason": "Meets the brief with four clear well-aligned subtitles, exact 9.001s save timing, and solid holds, with one minor weakness: save verification checks only body.saved and does not also verify that a saved note item appears in #notes."
+ },
+ "SB": {
+  "score": 5,
+  "reason": "Delivers every beat in order with four clear, well-aligned viewer-facing subtitles, exact 9.001s save-click timing, natural pacing with 2.5s holds on both key states, robust verification including an atomic body[data-ready=\"true\"] #notes.empty check, and nothing superfluous."
+ },
+ "SG": {
+  "score": 3,
+  "reason": "Completes with four clear subtitles, exact 9.001s save timing, and thorough checks, but suffers from awkward pacing including a 3.7s idle stall after opening the popup before typing, omitted delay: 0 on all five waitFor steps, and no trailing wait to linger on the empty example.org popup."
+ },
+ "SE": {
+  "score": 0,
+  "reason": "Unusable because rehearsal fails at step #2 when waitFor h1 times out after 30s, closing the browser after only beat 1 and never opening the TabNotes popup."
+ }
+}
