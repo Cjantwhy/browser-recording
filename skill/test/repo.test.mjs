@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { SKILL, REPO, read, timelines } from './helpers.mjs';
 import { validateTimeline } from '../scripts/validate.mjs';
 import { lintTimeline } from '../scripts/lint.mjs';
@@ -86,7 +87,10 @@ test('README stays short and matches the code: flags, timeline examples, paths',
     assert.deepEqual(lintTimeline(tl).filter(f => f.level === 'error'), [], 'README timeline has no lint errors');
   }
   // Paths in prose and in code blocks; commands after `cd skill` resolve inside skill/.
+  // Generated files that git ignores (skill/.env from setup.sh) exist only after setup.
+  const ignored = ref => spawnSync('git', ['check-ignore', '-q', ref], { cwd: REPO }).status === 0;
   for (const [, ref] of md.matchAll(/(?:^|[\s`(])((?:skill|eval|docs|scripts|examples)\/[\w./-]*\w)/gm)) {
+    if (ignored(ref)) continue;
     assert.ok([REPO, SKILL].some(b => fs.existsSync(path.join(b, ref))), `README references missing path ${ref}`);
   }
   for (const f of ['AGENTS.md', '.github/workflows/test.yml', '.githooks/pre-commit'])
