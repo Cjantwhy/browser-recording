@@ -27,6 +27,8 @@ node scripts/run.mjs examples/demo.json              # record
 
 Each run writes a folder with `recording.mp4`, `subtitles.srt`, `run.log`, `run.json` and screenshots. Recording refuses a timeline that hasn't passed `--rehearse` since it last changed.
 
+The browser records behind your other windows. Steps that need the screen (extension popups, real mouse and keyboard) take it from that step to the end; if you're at the Mac, the run asks first (`--screen-ok`). Recordings queue, one at a time; headless rehearsals run in parallel.
+
 ## A timeline
 
 ```json

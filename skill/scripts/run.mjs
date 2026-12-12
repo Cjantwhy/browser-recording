@@ -12,6 +12,8 @@ import { validateTimeline } from './validate.mjs';
 import { enableCursor, moveCursor, rippleCursor, hideCursor } from './cursor.mjs';
 import { connectObs, selectSetup, startRecording, stopRecording, ensureCaptureVisible } from './obs.mjs';
 import { pressKeys, activatePid, accessibilityTrusted } from './oskeys.mjs';
+import { needsScreen, plannedMs, frontAppPid, acquireScreenLock, personAtMac, screenLocked } from './screen.mjs';
+import readline from 'node:readline/promises';
 import { OPTIONS, HELP } from './cli.mjs';
 import { lintTimeline, formatFindings } from './lint.mjs';
 import { renderReference } from './reference.mjs';
@@ -56,6 +58,8 @@ if (findings.some(f => f.level === 'error')) { console.error('timeline has error
 const rehearse = !!cli.rehearse;
 const needsWindow = timeline.steps.some(s => ['openSidePanel', 'panelClick', 'panelType', 'osClick', 'osKey'].includes(s.action) || s.target === 'sidepanel');
 const headless = rehearse && (cli.headless ? true : cli.headed ? false : !needsWindow);
+// Steps that need the person's screen (focus or the real mouse/keyboard); the rest runs behind their windows.
+const screenSteps = headless ? [] : timeline.steps.map((s, i) => ({ s, i })).filter(({ s }) => needsScreen(s));
 
 const cfg = {
   chrome: cli.chrome || env.CHROME_PATH,
@@ -111,6 +115,8 @@ if (cli['dry-run']) {
   console.log(JSON.stringify({ timeline: timelinePath, extensions: extensionPaths, config: cfg, lint: findings }, null, 2));
   console.log(rehearsedAt ? `rehearsal: passed ${rehearsedAt} for this exact timeline + extension`
     : 'rehearsal: none for this version; recording refuses until `--rehearse` passes');
+  console.log(screenSteps.length ? `screen: needed from step ${screenSteps[0].i + 1} (${screenSteps[0].s.action}); recording asks first (--screen-ok)`
+    : 'screen: not needed; the browser stays behind your windows');
   timeline.steps.forEach((s, i) => console.log(`${String(i + 1).padStart(3)}  ${s.at != null ? `at ${s.at}` : `+${s.delay ?? (i === 0 ? cfg.leadMs : cfg.defaultDelay)}`}ms  ${labelOf(s, i)}`));
   process.exit(0);
 }
@@ -128,13 +134,50 @@ if (timeline.steps.some(s => s.action === 'osClick') && spawnSync('which', ['cli
   preErr.push('osClick needs cliclick (brew install cliclick)');
 if (timeline.steps.some(s => s.action === 'osClick' || s.action === 'osKey') && !accessibilityTrusted())
   preErr.push('osClick/osKey need Accessibility for the terminal app running this script: System Settings → Privacy & Security → Accessibility (macOS 27: "Device Control and Data Access" / 设备控制和数据访问), then restart the terminal');
+if (!rehearse && screenLocked()) preErr.push('the screen is locked, so the recording would be black: unlock this Mac first');
 if (preErr.length) { console.error('cannot start:\n  ' + preErr.join('\n  ')); process.exit(2); }
+
+// ---------- the person's screen ----------
+// Ask before taking focus or the real mouse/keyboard, but only when someone is at this Mac: a person on SSH or
+// away from the keyboard is not interrupted. Agents run this without a terminal attached, so they get exit 3,
+// ask the person in chat, and rerun with --screen-ok.
+const presence = screenSteps.length && !cli['screen-ok'] ? personAtMac(env) : null;
+if (presence && !presence.present) console.log(`[  screen  ] taking the screen without asking: ${presence.why}`);
+if (presence?.present) {
+  const secs = Math.ceil(plannedMs(timeline, cfg) / 1000);
+  const first = screenSteps[0];
+  const what = `This ${rehearse ? 'rehearsal' : 'recording'} needs your screen from step ${first.i + 1} (${first.s.action}) to the end, ` +
+    `about ${secs} s in all: extension popups close when the browser loses focus${screenSteps.some(({ s }) => s.action.startsWith('os')) ? ', and OS steps move the real mouse and keyboard' : ''}. ` +
+    `Don't type or click until it finishes. (Asking because ${presence.why}.)`;
+  let granted = false;
+  if (process.stdin.isTTY && process.stdout.isTTY) {
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+    granted = /^y(es)?$/i.test((await rl.question(`${what}\nTake the screen now? [y/N] `)).trim());
+    rl.close();
+  }
+  if (!granted) {
+    console.error(`${process.stdin.isTTY ? '' : what + '\n'}screen not granted; nothing was launched. ` +
+      `Ask the user whether you may take the screen now, then rerun with --screen-ok. If they say no, wait for their instructions.`);
+    process.exit(3);
+  }
+}
+// One headed run at a time (OBS records one video and captures every Chrome for Testing window); others wait.
+const releaseLock = headless ? () => {} : await acquireScreenLock({
+  info: { timeline: timelinePath, rehearsal: rehearse },
+  onWait: h => console.log(`[  queue   ] waiting for another run to finish (pid ${h?.pid}: ${h?.timeline ?? 'unknown'})`),
+}).catch(e => { console.error(e.message); process.exit(1); });
+process.on('exit', releaseLock);
 
 // ---------- run folder & log ----------
 const stamp = (() => { const d = new Date(), p = n => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; })();
-const runDir = path.join(cfg.outRoot, `run-${stamp}`);
-fs.mkdirSync(path.join(runDir, 'screenshots'), { recursive: true });
+// Parallel rehearsals can start in the same second: never share a folder.
+fs.mkdirSync(cfg.outRoot, { recursive: true });
+const runDir = (() => { for (let k = 1; ; k++) {
+  const d = path.join(cfg.outRoot, `run-${stamp}${k > 1 ? `-${k}` : ''}`);
+  try { fs.mkdirSync(d); return d; } catch (e) { if (e.code !== 'EEXIST') throw e; }
+} })();
+fs.mkdirSync(path.join(runDir, 'screenshots'));
 const logFile = path.join(runDir, 'run.log');
 let t0 = null;
 const rel = () => (t0 == null ? null : Date.now() - t0);
@@ -151,6 +194,7 @@ log(`run folder ${runDir}`);
 
 // ---------- state & cleanup ----------
 let obs = null, restoreObs = null, browser = null, recordingRequested = false, profileDir = null;
+let userApp = null, focusTaken = false, focusSession = null; // the app to hand focus back to
 const records = []; // {index, action, label, start, end, ok, error}
 let videoPath = null, status = 'running', failure = null;
 
@@ -170,6 +214,8 @@ function cleanup() {
       } catch (e) { log(`ERROR stopping recording: ${e.message} — check OBS manually!`); }
     }
     if (browser) { await browser.close().catch(() => {}); log('browser closed'); }
+    if (focusTaken && userApp) activatePid(userApp);
+    releaseLock();
     if (profileDir) fs.rmSync(profileDir, { recursive: true, force: true });
     if (restoreObs) await restoreObs();
     if (obs) await obs.disconnect().catch(() => {});
@@ -473,6 +519,7 @@ async function main() {
   fs.writeFileSync(path.join(profileDir, 'Default', 'Preferences'), JSON.stringify({
     translate: { enabled: false }, browser: { has_seen_welcome_page: true },
     credentials_enable_service: false, profile: { password_manager_enabled: false } }));
+  if (!headless) userApp = frontAppPid();
   browser = await puppeteer.launch({
     executablePath: cfg.chrome, headless, pipe: true, defaultViewport: null, args, userDataDir: profileDir,
     // Puppeteer's own signal handlers call process.exit() before our cleanup can stop OBS.
@@ -486,6 +533,13 @@ async function main() {
   if (cfg.fakeCursor) await enableCursor(page);
   if (extensionPaths.length) await attachExtensions();
   await page.bringToFront();
+  if (!headless) {
+    // Stay behind the person's windows: the capture records the browser anyway, and CDP input does not need
+    // focus. Focus emulation keeps pages behaving as focused (caret, :focus, focus events).
+    focusSession = await page.createCDPSession();
+    await focusSession.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    if (userApp && userApp !== browser.process()?.pid) { activatePid(userApp); log('browser runs behind your windows until a step needs the screen'); }
+  }
   if (rehearse) {
     t0 = Date.now();
     log('rehearsal started (no recording)');
@@ -511,6 +565,11 @@ async function main() {
     records.push(rec);
     obs?.call('CreateRecordChapter', { chapterName: label }).catch(e => log(`  (chapter not created: ${e.message})`));
     log(`#${i + 1} ${step.action} — ${label}`);
+    if (!headless && !focusTaken && needsScreen(step)) {
+      await activateBrowser();
+      focusTaken = true;
+      log('  taking the screen (browser focused) until the end of the run');
+    }
     const timeout = step.timeout ?? cfg.stepTimeout;
     try {
       await withTimeout(runStep(step, timeout), timeout + (step.action === 'wait' ? step.ms : 0) + 1000, `step ${i + 1} (${step.action})`);
@@ -536,8 +595,10 @@ try {
 }
 await cleanup();
 if (rehearse && status === 'ok') {
-  fs.mkdirSync(cfg.outRoot, { recursive: true });
-  fs.writeFileSync(rehearsalStore, JSON.stringify({ ...readStore(), [fingerprint]: new Date().toISOString() }, null, 1));
+  // Re-read and rename into place: parallel rehearsals must not drop each other's entries.
+  const tmp = `${rehearsalStore}.${process.pid}`;
+  fs.writeFileSync(tmp, JSON.stringify({ ...readStore(), [fingerprint]: new Date().toISOString() }, null, 1));
+  fs.renameSync(tmp, rehearsalStore);
   log('rehearsal passed: this timeline may now be recorded');
 }
 let verified = true;
