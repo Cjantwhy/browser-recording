@@ -2,6 +2,10 @@
 
 Turn a JSON script into a screen recording of a real Chrome session, browser toolbar and extension popups included. Puppeteer drives Chrome for Testing step by step while OBS records the window. Each run produces an MP4 with chapters, subtitles taken from the step labels, and a timestamped log.
 
+## Status (2026-12-23)
+
+Recording works (last real run 2026-12-12) and `npm test` passes. Broken: the `marginpulse/record.sh` demo needs `~/Projects/upwork-ai-validation`, missing on the author's machine. Nothing runs on a schedule. No next step is recorded.
+
 ![A recorded run: example.com opens, scrolls, the extension popup opens and its button is clicked](docs/demo.gif)
 
 *`skill/examples/demo.json`, recorded with this tool.*
@@ -25,7 +29,7 @@ node scripts/run.mjs examples/demo.json --rehearse   # headless run, no recordin
 node scripts/run.mjs examples/demo.json              # record
 ```
 
-Each run writes a folder with `recording.mp4`, `subtitles.srt`, `run.log`, `run.json` and screenshots. Recording refuses a timeline that hasn't passed `--rehearse` since it last changed.
+Each run writes a folder, by default under `~/Movies/agent-recordings`, with `recording.mp4`, `subtitles.srt`, `run.log`, `run.json` and screenshots. Recording refuses a timeline that hasn't passed `--rehearse` since it last changed.
 
 The browser records behind your other windows. Steps that need the screen (extension popups, real mouse and keyboard) take it from that step to the end; if you're at the Mac, the run asks first (`--screen-ok`). Recordings queue, one at a time; headless rehearsals run in parallel.
 
